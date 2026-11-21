@@ -900,6 +900,20 @@ def exercise(connect, php_command, check_locks=False):
     for n, clock in enumerate(["09:00:00.000001","09:00:00.000020","09:00:00.000040","09:00:01.000050"]):
         add_review_signal("cluster-"+str(n),"2000.0x"+str(n+1),"login",clock)
     assert [r["state"] for r in candidates()] == ["incomplete"] * 4
+    a, b, c, separate = candidates()
+    def keep(row, target):
+        return next(option["token"] for option in row["alternatives"] if option["session"] == target["session"])
+    assert separate["alternatives"] == []
+    manual = dict(apply_review(a), tokens=[keep(a,b),keep(b,a)])
+    admin.call("session-control-apply",manual,422)
+    assert [a,b,c,separate] == candidates()
+    manual["tokens"] = [keep(a,c),keep(b,c)]
+    admin.call("session-control-apply",manual)
+    reviewed = {row["session"]:row for row in candidates()}
+    assert all(reviewed[row["session"]]["kept"] == c["session"] for row in (a,b))
+    assert reviewed[c["session"]]["alternatives"] == []
+    admin.call("session-control-apply",dict(manual,tokens=[reviewed[row["session"]]["token"] for row in (a,b)]))
+    assert [a,b,c,separate] == candidates()
     # Marking the retained session as service restores its partner, so no work login disappears with it.
     add_review_signal("service-pair-a","3000.0xa","login","10:00:00")
     add_review_signal("service-pair-b","3000.0xb","login","10:00:00.000024")
@@ -907,6 +921,36 @@ def exercise(connect, php_command, check_locks=False):
     admin.call("session-control-apply",apply_review(service_pair))
     admin.call("service-session-change", {"employee":employee,"session":"3000.0xa","device":service_pair["device"],"service":True})
     assert next(row for row in candidates() if row["session"] == "3000.0xb")["state"] == "incomplete"
+
+    # Power notifications are copied to each Windows logon ID with the same timestamp.
+    review_day = "2025-11-20"
+    review_scope = dict(review_scope, **{"from":review_day, "to":review_day})
+    power_keys = ["4000.0xa", "4000.0xb"]
+    def power_findings():
+        return [row for row in candidates() if row["session"] in power_keys]
+    for n, key in enumerate(power_keys):
+        add_review_signal("power-login-"+str(n),key,"login",["11:00:00.683226","11:00:00.683243"][n])
+        add_review_signal("power-sleep-"+str(n),key,"sleep","13:33:00")
+    pair, = power_findings()
+    assert (pair["kept"],pair["session"],pair["events"],pair["sleeps"]) == (*power_keys,2,1)
+    before = manager.call("sheet",november)
+    assert full_day_rows(before, review_day)
+    admin.call("session-control-apply",apply_review(pair))
+    after = manager.call("sheet",november)
+    assert before["seconds"] == after["seconds"]
+    assert full_day_rows(before, review_day) == full_day_rows(after, review_day)
+    assert [s["session"] for s in after["sessions"] if s["session"] in power_keys] == power_keys[:1]
+    admin.call("session-control-apply",apply_review(next(r for r in power_findings() if r["state"] == "suppressed")))
+    add_review_signal("unique-resume",power_keys[1],"resume","13:34:00")
+    assert all(r["state"] == "incomplete" and r["alternatives"] for r in power_findings())
+    # A documented third session can retain two login-only duplicates.
+    for n, key in enumerate(["5000.0xa","5000.0xb","5000.0xc"]):
+        add_review_signal("three-login-"+str(n),key,"login","14:00:00.00000"+str(n))
+    add_review_signal("three-logout","5000.0xc","logout","15:00:00")
+    triple = [r for r in candidates() if r["session"].startswith("5000.")]
+    assert len(triple) == 2 and all(r["state"] == "candidate" and r["kept"] == "5000.0xc" for r in triple)
+    admin.call("session-control-apply",dict(apply_review(triple[0]),tokens=[r["token"] for r in triple]))
+    assert [s["session"] for s in manager.call("sheet",november)["sessions"] if s["session"].startswith("5000.")] == ["5000.0xc"]
 
     # Keep this historical employee and break rule out of the Docker browser test period.
     admin.call("attendance-account", dict(account, break_rule=dict(break_rule, effective_on="2025-12-01", enabled=False)))

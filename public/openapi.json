@@ -3568,6 +3568,43 @@
                             "null"
                         ]
                     },
+                    "events": {
+                        "type": "integer"
+                    },
+                    "sleeps": {
+                        "type": "integer"
+                    },
+                    "resumes": {
+                        "type": "integer"
+                    },
+                    "alternatives": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "session": {
+                                    "type": "string"
+                                },
+                                "from": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                },
+                                "to": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "format": "date-time"
+                                },
+                                "events": {
+                                    "type": "integer"
+                                },
+                                "token": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
                     "kept_from": {
                         "type": [
                             "string",

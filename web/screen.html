@@ -1304,19 +1304,36 @@
                         :aria-label="(data.state === 'suppressed' ? 'Obnovit ' : 'Potlačit ') + data.session" />
                 </template></PvColumn>
                 <PvColumn header="Osoba a stanice"><template #body="{data}">{{ data.name }}<small class="muted-block">{{ data.station }}</small></template></PvColumn>
-                <PvColumn header="Přihlášení"><template #body="{data}">{{ sessionStamp(data.from) }}<small class="muted-block">{{ data.session }}</small></template></PvColumn>
+                <PvColumn header="Přihlášení"><template #body="{data}">
+                    {{ sessionStamp(data.from) }}<small class="muted-block">{{ data.session }}</small>
+                    <small v-if="data.events != null" class="muted-block">Události: {{ data.events }} · uspání: {{ data.sleeps }} · probuzení: {{ data.resumes }}</small>
+                </template></PvColumn>
                 <PvColumn header="Nález"><template #body="{data}">
                     {{ data.state === 'suppressed' ? 'Potlačená relace' : data.state === 'candidate' ? 'Možná duplicita' : 'Bez odhlášení · k ruční kontrole' }}
                     <small v-if="data.kept" class="muted-block">Ponechaná relace {{ data.kept }}</small>
                     <small v-if="data.kept_from" class="muted-block">{{ sessionStamp(data.kept_from) }} · počet událostí {{ data.kept_events }}</small>
                     <small v-if="data.kept_from" class="muted-block">{{ data.kept_to ? 'Odhlášení ' + moment(data.kept_to) : 'I ponechané relaci chybí odhlášení.' }}</small>
+                    <label v-if="data.alternatives?.length" class="field">
+                        Potlačit jako duplicitu relace
+                        <PvSelect v-model="sessionControl.manual[data.token]" :options="data.alternatives" option-value="token" option-label="session"
+                            :aria-label="'Ponechaná relace pro ' + data.session" placeholder="Vyberte ponechanou relaci" :disabled="busy">
+                            <template #option="{option}">
+                                <div>{{ option.session }}<small class="muted-block">{{ sessionStamp(option.from) }} · události: {{ option.events }}</small>
+                                    <small class="muted-block">{{ option.to ? 'Odhlášení ' + moment(option.to) : 'Bez odhlášení' }}</small></div>
+                            </template>
+                        </PvSelect>
+                    </label>
+                    <PvButton v-if="sessionControl.manual[data.token]" label="Zrušit výběr" text size="small"
+                        :aria-label="'Zrušit výběr pro ' + data.session" :disabled="busy" @click="delete sessionControl.manual[data.token]" />
                 </template></PvColumn>
                 <template #empty>V období nebyly nalezeny neúplné ani potlačené relace.</template>
             </PvDataTable>
-            <form v-if="sessionControl.selected.length" class="stack" @submit.prevent="reviewSessions(true)">
+            <form v-if="reviewChanges.tokens.length" class="stack" @submit.prevent="reviewSessions(true)">
                 <p>Potlačit {{ reviewChanges.suppress }} · Obnovit {{ reviewChanges.restore }}. Výkaz se přepočítá. Původní události zůstanou uložené.</p>
+                <p v-if="Object.keys(sessionControl.manual).length">Ruční potlačení vyřadí z výpočtu i případné vlastní pracovní úseky této relace.</p>
+                <PvMessage v-if="reviewChanges.conflict" severity="warn">Relaci vybranou k ponechání nelze současně potlačit.</PvMessage>
                 <label class="field">Důvod změny<PvInputText v-model="sessionControl.reason" required :disabled="busy" /></label>
-                <PvButton type="submit" label="Potvrdit vybrané změny" :disabled="busy || !sessionControl.reason.trim()" />
+                <PvButton type="submit" label="Potvrdit vybrané změny" :disabled="busy || reviewChanges.conflict || !sessionControl.reason.trim()" />
             </form>
         </template>
     </div>

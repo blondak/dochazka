@@ -1494,6 +1494,40 @@ test('administrator previews and reverses a duplicate session without preselecti
     expect(changes[0]).not.toHaveProperty('employee')
 })
 
+test('administrator chooses which ambiguous session to retain before suppressing its duplicate', async ({page}) => {
+    const from = '2026-11-16T06:05:45.683226+01:00'
+    const keys = ['123.0xa', '123.0xb']
+    const changes = []
+    await openApp(page, administrator, {
+        'session-control-preview':() => keys.map((session,index) => ({
+            employee:employee.id, device:1, station:'PC-10', name:employee.name, session, from, events:2, sleeps:1, resumes:0,
+            state:'incomplete', token:session,
+            alternatives:[{session:keys[1-index],from,to:null,events:2,token:'keep-'+keys[1-index]}],
+        })),
+        'session-control-apply':data => { changes.push(data); return {changed:1} },
+    })
+    await navigate(page,'Zařízení')
+    await page.getByRole('button',{name:'Kontrola relací'}).click()
+    const dialog = page.getByRole('dialog',{name:'Kontrola relací'})
+    await dialog.getByRole('button',{name:'Vyhledat relace'}).click()
+    const confirm = dialog.getByRole('button',{name:'Potvrdit vybrané změny'})
+    await expect(confirm).toHaveCount(0)
+    for (const [index, key] of keys.entries()) {
+        await dialog.getByRole('combobox',{name:'Ponechaná relace pro '+key}).click()
+        await page.getByRole('option',{name:keys[1-index],exact:true}).click()
+        if (index === 0) {
+            await expect(confirm).toBeDisabled()
+            await dialog.getByLabel('Důvod změny').fill('Ověřen souběh přihlášení')
+            await expect(confirm).toBeEnabled()
+        }
+    }
+    await expect(confirm).toBeDisabled()
+    await expect(dialog.getByText('Relaci vybranou k ponechání nelze současně potlačit.')).toBeVisible()
+    await dialog.getByRole('button',{name:'Zrušit výběr pro '+keys[1]}).click()
+    await confirm.click()
+    expect(changes.map(change => change.tokens)).toEqual([['keep-'+keys[1]]])
+})
+
 test('the timesheet keeps a scheduled Saturday or a Saturday with only a computer login selected', async ({page}) => {
     const saturday = '2026-11-21'
     const start = saturday+'T06:05:45+01:00'

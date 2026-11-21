@@ -26,7 +26,10 @@ interface VacationEstimate {seconds:number;days:string[];intervals?:{from:string
 interface ExportPart {from:string;to:string;seconds:number|null}
 interface ExportChange {employee:number|null;name:string|null;number:string;day:string;code:string;before:ExportPart[];after:ExportPart[]}
 interface Reviewer {id:number;name:string}
+interface RetainedSession {token:string; session:string; from:string; to:string|null; events:number}
 interface SessionFinding {
+    employee:number; device:number; alternatives:RetainedSession[]
+    events:number; sleeps:number; resumes:number
     token:string; state:'candidate'|'incomplete'|'suppressed'; name:string; station:string; session:string
     from:string; kept:string|null; kept_from:string|null; kept_events:number|null; kept_to:string|null
 }
@@ -230,14 +233,26 @@ export function setupAttendance() {
         {from:'',to:'',latest:'',checkHolidays:true,token:'',added:0,removed:0,changed:0},
     )
     const holidayControlHasChanges = computed(() => holidayControl.value.added + holidayControl.value.changed + holidayControl.value.removed > 0)
-    const sessionControl = ref({from:'',to:'',latest:'',rows:null as SessionFinding[]|null,selected:[] as string[],reason:''})
+    const sessionControl = ref({from:'',to:'',latest:'',rows:null as SessionFinding[]|null,selected:[] as string[],manual:{} as Record<string,string>,reason:''})
     const reviewChanges = computed(() => {
         const state = sessionControl.value
         const restore = state.rows?.filter(row => row.state === 'suppressed' && state.selected.includes(row.token)).length ?? 0
-        return {restore, suppress:state.selected.length - restore}
+        const manual = Object.values(state.manual).filter(Boolean)
+        const tokens = [...state.selected, ...manual]
+        const removed = new Set<string>()
+        const retained = new Set<string>()
+        for (const row of state.rows ?? []) {
+            const kept = row.alternatives?.find(option => option.token === state.manual[row.token])?.session
+                ?? (row.state === 'candidate' && state.selected.includes(row.token) ? row.kept : null)
+            if (!kept) continue
+            const prefix = row.employee + '/' + row.device + '/'
+            removed.add(prefix + row.session)
+            retained.add(prefix + kept)
+        }
+        return {tokens, restore, suppress:tokens.length - restore, conflict:[...retained].some(key => removed.has(key))}
     })
     function resetSessionSelection() {
-        Object.assign(sessionControl.value, {rows:null,selected:[],reason:''})
+        Object.assign(sessionControl.value, {rows:null,selected:[],manual:{},reason:''})
     }
     function sessionStamp(value:string) {
         return moment(value) + (value.match(/\.\d{6}/)?.[0] ?? '')
@@ -250,8 +265,8 @@ export function setupAttendance() {
             const state = sessionControl.value
             const period = {from:state.from, to:state.to, employee:current.employee}
             if (apply) {
-                const changes = {tokens:[...state.selected], reason:state.reason.trim()}
-                if (!changes.tokens.length || !changes.reason) return
+                const changes = {tokens:reviewChanges.value.tokens, reason:state.reason.trim()}
+                if (!changes.tokens.length || !changes.reason || reviewChanges.value.conflict) return
                 try {
                     const result = await api<{changed:number}>('session-control-apply', {...period, ...changes})
                     notice.value = 'Změněné relace: ' + result.changed
@@ -966,7 +981,7 @@ export function setupAttendance() {
             ((tab.value === 'Výkaz' && next.employee === person.value) || (tab.value === 'Zařízení' && next.employee === undefined))) {
             const latest = yesterday()
             const day = next.day && validDay(next.day) && next.day <= latest ? next.day : latest
-            sessionControl.value = {from:day, to:day, latest, rows:null, selected:[], reason:''}
+            sessionControl.value = {from:day, to:day, latest, rows:null, selected:[], manual:{}, reason:''}
         } else if (next?.kind === 'holiday-control' && hasRole('manager')) {
             const latest = yesterday()
             let from = selectedDailyDay.value < latest ? selectedDailyDay.value : latest

@@ -16,6 +16,9 @@
           "state":{"enum":["candidate","incomplete","suppressed"]},"token":{"type":"string"},
           "employee":{"type":"integer"},"name":{"type":"string"},"device":{"type":"integer"},"station":{"type":"string"},
           "session":{"type":"string"},"from":{"type":"string","format":"date-time"},"kept":{"type":["string","null"]},
+          "events":{"type":"integer"},"sleeps":{"type":"integer"},"resumes":{"type":"integer"},
+          "alternatives":{"type":"array","items":{"type":"object","properties":{"session":{"type":"string"},"from":{"type":"string","format":"date-time"},
+            "to":{"type":["string","null"],"format":"date-time"},"events":{"type":"integer"},"token":{"type":"string"}}}},
           "kept_from":{"type":["string","null"],"format":"date-time"},"kept_events":{"type":["integer","null"]},"kept_to":{"type":["string","null"],"format":"date-time"}
         }
       },
