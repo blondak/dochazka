@@ -659,15 +659,23 @@
                                 </PvToolbar>
                                 <div class="table-region" role="region" aria-labelledby="day-sessions-title" tabindex="0">
                                     <PvDataTable :value="visibleSessions" size="small" striped-rows :table-props="{'aria-label':sessionsLabel}">
-                                        <PvColumn field="station" header="Zařízení" />
+                                        <PvColumn field="station" header="Zařízení">
+                                            <template #body="{data}">{{ data.station }}
+                                                <small v-if="canReview && (data.missing || data.repair)" class="muted-block">{{ data.session }}</small>
+                                            </template>
+                                        </PvColumn>
                                         <PvColumn header="Přihlášení"><template #body="{ data }">{{ moment(data.from) }}</template></PvColumn>
                                         <PvColumn header="Odhlášení"><template #body="{ data }">{{ moment(data.to) }}</template></PvColumn>
                                         <PvColumn header="Druh">
-                                            <template #body="{ data }"><PvTag v-if="data.service" value="Servisní" severity="secondary" /><span v-else>Pracovní</span></template>
+                                            <template #body="{ data }"><PvTag v-if="data.service" value="Servisní" severity="secondary" /><span v-else>Pracovní</span>
+                                                <small v-if="data.repair" class="muted-block">{{ data.repair === 'paired' ? 'Spárováno vedoucím' : 'Čas doplnil vedoucí' }}</small></template>
                                         </PvColumn>
-                                        <PvColumn v-if="hasRole('admin')" header="Akce">
+                                        <PvColumn v-if="hasRole('admin') || canReview" header="Akce">
                                             <template #body="{ data }">
-                                                <PvButton :icon="data.service ? 'pi pi-undo' : 'pi pi-wrench'"
+                                                <PvButton v-if="canReview && (data.missing || data.repair)" :icon="data.repair ? 'pi pi-undo' : 'pi pi-plus'"
+                                                    :aria-label="repairLabel(data)" v-tooltip.top="repairLabel(data)" text size="small"
+                                                    :disabled="busy" @click="repairSession(data)" />
+                                                <PvButton v-if="hasRole('admin') && data.from" :icon="data.service ? 'pi pi-undo' : 'pi pi-wrench'"
                                                     :aria-label="data.service ? 'Zrušit servisní označení' : 'Označit jako servisní'"
                                                     v-tooltip.top="data.service ? 'Zrušit servisní označení' : 'Označit jako servisní'"
                                                     text size="small" :disabled="busy" @click="changeServiceSession(data)" />
@@ -1374,22 +1382,29 @@
 </PvDialog>
 
 <PvDialog :visible="editor?.kind === 'work'" @update:visible="dismissEditor" modal
-    :header="editor?.row === undefined ? 'Přidat záznam do výkazu' : 'Upravit pracovní úsek'"
+    :header="editingSession ? repairLabel(editingSession) : editor?.row === undefined ? 'Přidat záznam do výkazu' : 'Upravit pracovní úsek'"
     class="editor-dialog" :closable="!busy" :close-on-escape="!busy">
     <PvMessage v-if="error" severity="error">{{ error }}</PvMessage>
     <form class="stack" @submit.prevent="submitWorkCorrection">
         <p>{{ selectedPerson?.name }}</p>
-        <div v-if="editor?.row === undefined" class="field">
+        <div v-if="!editingSession && editor?.row === undefined" class="field">
             <label id="entry-kind-label" for="entry-kind">Konto</label>
             <PvSelect v-model="workEdit.kind" input-id="entry-kind" :options="requestKinds" aria-labelledby="entry-kind-label"
                 option-label="label" option-value="value" fluid />
         </div>
-        <div v-if="editor?.row === undefined" class="field">
+        <div v-if="!editingSession && editor?.row === undefined" class="field">
             <label for="work-edit-day">Den</label>
             <PvDatePicker v-model="workEdit.day" input-id="work-edit-day" date-format="yy-mm-dd" update-model-type="string"
                 :show-on-focus="false" show-icon required fluid />
         </div>
         <p v-else>{{ day(workEdit.day) }}</p>
+        <template v-if="editingSession">
+            <p>{{ editingSession.station }} · {{ editingSession.session }}</p>
+            <label v-if="counterpartOptions.length > 1" class="field">Zdroj chybějícího času
+                <PvSelect v-model="counterpart" :options="counterpartOptions" option-label="label" option-value="value" aria-label="Zdroj chybějícího času" fluid />
+            </label>
+            <p v-if="editingSession.repair">Vrácením opravy se obnoví původní události ve výkazu.</p>
+        </template>
         <template v-if="fullShiftEntry">
             <PvMessage v-if="requestEstimateError" severity="warn">{{ requestEstimateError }}</PvMessage>
             <p v-if="requestEstimate" aria-live="polite">Plánované čerpání {{ hours(requestEstimate.seconds) }}</p>
@@ -1399,14 +1414,14 @@
             <p>Časové pásmo Praha</p>
             <div class="field">
                 <label for="work-edit-start">Začátek</label>
-                <PvInputText id="work-edit-start" v-model="workEdit.from" type="time" step="1" required fluid />
+                <PvInputText id="work-edit-start" v-model="workEdit.from" type="time" step="1" :disabled="editingSession && (editingSession.missing !== 'login' || !!counterpart)" required fluid />
             </div>
             <div class="field">
                 <label for="work-edit-end">Konec</label>
                 <PvInputText id="work-edit-end" v-model="workEdit.to" type="time" step="1"
-                    :disabled="workEdit.untilMidnight" :required="!workEdit.untilMidnight" fluid />
+                    :disabled="workEdit.untilMidnight || (editingSession && (editingSession.missing !== 'logout' || !!counterpart))" :required="!workEdit.untilMidnight" fluid />
             </div>
-            <div class="check-field">
+            <div v-if="!editingSession" class="check-field">
                 <PvCheckbox v-model="workEdit.untilMidnight" input-id="work-edit-midnight" binary />
                 <label for="work-edit-midnight">Do konce dne</label>
             </div>
@@ -1414,7 +1429,7 @@
         <p v-if="proofEntry">Zaměstnanec přiloží doklad po skončení absence nebo práce.</p>
         <label class="field" for="work-edit-reason">Důvod úpravy<PvInputText id="work-edit-reason" v-model.trim="workEdit.reason" required maxlength="4000" fluid /></label>
         <div class="record-actions">
-            <PvButton type="submit" :label="editor?.row === undefined ? 'Uložit záznam' : 'Uložit úsek'" :loading="busy"
+            <PvButton type="submit" :label="editingSession ? (editingSession.repair ? 'Vrátit opravu' : 'Uložit doplnění') : editor?.row === undefined ? 'Uložit záznam' : 'Uložit úsek'" :loading="busy"
                 :disabled="!workEdit.reason || !workEdit.day || (fullShiftEntry && !requestEstimate)" />
             <PvButton type="button" label="Zrušit" text :disabled="busy" @click="dismissEditor" />
         </div>

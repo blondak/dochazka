@@ -124,6 +124,41 @@ NEON)]
         return $this->json->respond($request, $response, $this->service->merge(...), maxBytes: 8192);
     }
 
+    #[Path('/repair-session'), Method('POST'), LoggedIn, Role('manager')]
+    #[OpenApi(<<<'NEON'
+operationId: repairSession
+summary: "Vedoucí doplní chybějící čas relace, vybere protějšek nebo opravu vrátí."
+tags: [Evidence]
+parameters: [{$ref: '#/components/parameters/WebHeader'}]
+security: [{session: []}]
+requestBody:
+    required: true
+    content:
+        application/json:
+            schema:
+                type: object
+                required: [employee, month, fingerprint, device, session, reason]
+                properties:
+                    employee: {type: integer}
+                    month: {type: string}
+                    fingerprint: {type: string}
+                    device: {type: integer}
+                    session: {type: string}
+                    reason: {type: string, minLength: 1}
+                    time: {type: string, description: "Chybějící místní čas ve stejném dni."}
+                    counterpart: {type: string, description: "Klíč opačné relace místo zadání času."}
+                    undo: {type: boolean, description: "Vrátit dřívější doplnění."}
+responses:
+    '200': {$ref: '#/components/responses/Activate'}
+    '403': {$ref: '#/components/responses/Error403'}
+    '409': {$ref: '#/components/responses/Error409'}
+    '422': {$ref: '#/components/responses/Error422'}
+NEON)]
+    public function repairSession(ApiRequest $request, ApiResponse $response): ApiResponse
+    {
+        return $this->json->respond($request, $response, $this->service->repairSession(...), maxBytes: 8192);
+    }
+
     #[Path('/save-work-row'), Method('POST')]
     #[OpenApi(<<<'NEON'
 operationId: saveWorkRow

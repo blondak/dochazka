@@ -2416,6 +2416,90 @@
                 }
             }
         },
+        "/api/v1/repair-session": {
+            "post": {
+                "tags": [
+                    "Evidence"
+                ],
+                "summary": "Vedoucí doplní chybějící čas relace, vybere protějšek nebo opravu vrátí.",
+                "operationId": "repairSession",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/WebHeader"
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "employee",
+                                    "month",
+                                    "fingerprint",
+                                    "device",
+                                    "session",
+                                    "reason"
+                                ],
+                                "properties": {
+                                    "employee": {
+                                        "type": "integer"
+                                    },
+                                    "month": {
+                                        "type": "string"
+                                    },
+                                    "fingerprint": {
+                                        "type": "string"
+                                    },
+                                    "device": {
+                                        "type": "integer"
+                                    },
+                                    "session": {
+                                        "type": "string"
+                                    },
+                                    "reason": {
+                                        "type": "string",
+                                        "minLength": 1
+                                    },
+                                    "time": {
+                                        "type": "string",
+                                        "description": "Chybějící místní čas ve stejném dni."
+                                    },
+                                    "counterpart": {
+                                        "type": "string",
+                                        "description": "Klíč opačné relace místo zadání času."
+                                    },
+                                    "undo": {
+                                        "type": "boolean",
+                                        "description": "Vrátit dřívější doplnění."
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "session": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Activate"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Error403"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Error409"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Error422"
+                    }
+                }
+            }
+        },
         "/api/v1/request": {
             "post": {
                 "tags": [
@@ -4469,8 +4553,27 @@
                     "session": {
                         "type": "string"
                     },
-                    "from": {
+                    "missing": {
+                        "enum": [
+                            "login",
+                            "logout"
+                        ]
+                    },
+                    "limit": {
                         "type": "string",
+                        "format": "date-time"
+                    },
+                    "repair": {
+                        "enum": [
+                            "manual",
+                            "paired"
+                        ]
+                    },
+                    "from": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
                         "format": "date-time"
                     },
                     "to": {

@@ -3,7 +3,7 @@ import type { FileUploadUploaderEvent } from 'primevue/fileupload'
 
 interface Person {id:number;name:string;number:string|null;org_unit_id:number|null;org_unit_path?:string;managed?:boolean;roles:string[];attendance_enabled:boolean;archived_on?:string|null;sid?:string|null;login?:string;starts?:string;ends?:string|null}
 interface Row {seconds?:number|null;calculated_seconds?:number;partial_vacation?:boolean;generated_holiday?:boolean;day:string;kind:string;from:string;to:string}
-interface ComputerSession {device:number;station:string;session:string;from:string;to:string|null;service:boolean}
+interface ComputerSession {device:number;station:string;session:string;from:string|null;to:string|null;service:boolean;missing?:'login'|'logout';limit?:string;repair?:'manual'|'paired'}
 interface DailyAttendance {
     day:string
     updated:string
@@ -79,7 +79,7 @@ const defaultShift = ():Shift => ({break_mode:'account',start:'08:00',end:'12:00
 type Editor = {kind:'unit'; id?:number} | {kind:'employee'; id?:number} | {kind:'device'} | {kind:'request'}
     | {kind:'account'; code?:string} | {kind:'model'; id?:number; version?:string}
     | {kind:'holiday-rule';id?:number} | {kind:'holiday-account'} | {kind:'calendar-day';day?:string}
-    | {kind:'work'; row?:number; fingerprint:string}
+    | {kind:'work'; row?:number; device?:number; session?:string; fingerprint:string}
     | {kind:'duration';row:number;stale?:boolean;fingerprint:string} | {kind:'break';day:string;from?:string} | {kind:'actual';id:number}
     | {kind:'holiday-control';employee?:number}
     | {kind:'session-control';employee?:number;day?:string}
@@ -414,11 +414,13 @@ export function setupAttendance() {
             if (workBehaviors.value.has(row.kind)) entry.seconds += durationSeconds(row)
         }
         for (const session of sheet.value?.sessions ?? []) {
-            const {first, last} = pragueDayRange(session.from, session.to)
+            const stamp = session.from ?? session.to
+            if (!stamp) continue
+            const {first, last} = pragueDayRange(stamp, session.to)
             for (const entry of days) {
                 if (entry.key < first || entry.key > last) continue
                 if (!session.service) entry.hasWorkSession = true
-                if (hasRole('admin') || session.service) entry.sessions.push(session)
+                if (hasRole('admin') || canReview.value || session.service) entry.sessions.push(session)
             }
         }
         for (const request of sheet.value?.requests ?? []) {
@@ -581,7 +583,7 @@ export function setupAttendance() {
             && (unitFilter.value === null || branch.has(person.org_unit_id ?? 0)))
     })
     const hasRole = (role:string) => user.value?.roles.includes(role) ?? false
-    const sessionsLabel = computed(() => hasRole('admin') ? 'Relace počítače' : 'Servisní relace')
+    const sessionsLabel = computed(() => hasRole('admin') || canReview.value ? 'Relace počítače' : 'Servisní relace')
     const visibleSessions = computed(() => (selectedDay.value?.sessions ?? []).filter(session =>
         !hasRole('admin') || !session.service || showServiceSessions.value,
     ))
@@ -996,7 +998,16 @@ export function setupAttendance() {
             }
             holidayControl.value = {from,to,latest,checkHolidays:true,token:'',added:0,removed:0,changed:0}
         } else if (next?.kind === 'work' && tab.value === 'Výkaz' && canReview.value && sheet.value?.fingerprint === next.fingerprint) {
-            if (next.row === undefined) {
+            counterpart.value = ''
+            if (next.session !== undefined) {
+                const {device, session:key} = next
+                const session = sheet.value.sessions.find(s => s.device === device && s.session === key)
+                if (!session || !(session.missing || session.repair) || session.service) { editor.value = null; return }
+                const day = local.format(date((session.from ?? session.to)!))
+                chosenDay.value = day
+                workEdit.value = {kind:'PRACE', day, from:session.from ? workClock.format(date(session.from)) : '',
+                    to:session.to ? workClock.format(date(session.to)) : '', untilMidnight:false, reason:''}
+            } else if (next.row === undefined) {
                 const active = selectedDay.value?.key ?? ''
                 workEdit.value = {kind:'PRACE', day:active, from:'', to:'', untilMidnight:false, reason:''}
             } else {
@@ -1135,7 +1146,7 @@ export function setupAttendance() {
         secret.value = result.code || ''
         notice.value = msg
         if (op === 'save-work-row' && 'day' in data && typeof data.day === 'string') chosenDay.value = data.day
-        if (editor.value && ['employee','register','org-unit','save-work-row','attendance-account','work-model','employee-work-model','calendar-holiday-account','calendar-day','calendar-holiday','adjust-recognized-work','attendance-break','request-actual','holiday-control'].includes(op)) dismissEditor()
+        if (editor.value && ['employee','register','org-unit','save-work-row','repair-session','attendance-account','work-model','employee-work-model','calendar-holiday-account','calendar-day','calendar-holiday','adjust-recognized-work','attendance-break','request-actual','holiday-control'].includes(op)) dismissEditor()
         if (op === 'employee' && tab.value === 'Výkaz') await loadDirectory()
         await refresh()
     }
@@ -1217,10 +1228,53 @@ export function setupAttendance() {
     function editWork(row?:number) {
         if (sheet.value && canReview.value) openEditor({kind:'work', row, fingerprint:sheet.value.fingerprint})
     }
+    const counterpart = ref<string|null>(null)
+    const editingSession = computed(() => {
+        const current = editor.value
+        if (current?.kind === 'work' && current.session !== undefined) {
+            return sheet.value?.sessions.find(s => s.device === current.device && s.session === current.session)
+        }
+    })
+    const counterpartOptions = computed(() => {
+        const row = editingSession.value
+        if (!row?.missing) return []
+        const options = [{value:'', label:'Zadat čas ručně'}]
+        for (const other of sheet.value?.sessions ?? []) {
+            if (other.device !== row.device || !other.missing || other.missing === row.missing) continue
+            const login = row.missing === 'logout' ? row : other
+            const logout = row.missing === 'login' ? row : other
+            if (!login.from || !login.limit || !logout.to || local.format(date(login.from)) !== local.format(date(logout.to))) continue
+            if (date(logout.to) < date(login.limit) || logout.to === login.limit) continue
+            options.push({value:other.session,label:moment(other.from ?? other.to) + ' · ' + other.session})
+        }
+        return options
+    })
+    watch(counterpart, key => {
+        const row = editingSession.value
+        if (!row?.missing) return
+        const other = sheet.value?.sessions.find(s => s.device === row.device && s.session === key)
+        const stamp = other?.from ?? other?.to
+        workEdit.value[row.missing === 'login' ? 'from' : 'to'] = stamp ? workClock.format(date(stamp)) : ''
+    })
+    function repairLabel(s:ComputerSession) {
+        if (s.repair) return 'Vrátit opravu relace'
+        return s.missing === 'login' ? 'Doplnit přihlášení' : 'Doplnit odhlášení'
+    }
+    function repairSession(s:ComputerSession) {
+        if (sheet.value && canReview.value) openEditor({kind:'work', device:s.device, session:s.session, fingerprint:sheet.value.fingerprint})
+    }
     function submitWorkCorrection() {
         const current = editor.value
         if (current?.kind !== 'work') return
         const {kind, day, from, to, untilMidnight, reason} = workEdit.value
+        if (current.session !== undefined) {
+            const session = editingSession.value
+            if (!session) return
+            const change = session.repair ? {undo:true} : counterpart.value ? {counterpart:counterpart.value}
+                : {time:session.missing === 'login' ? from : to}
+            return submit('repair-session', {...scope(), device:current.device, session:current.session, fingerprint:current.fingerprint, reason, ...change},
+                session.repair ? 'Oprava relace byla vrácena.' : 'Relace byla doplněna.')
+        }
         const times = fullShiftEntry.value ? {} : {from, to:untilMidnight ? '24:00' : to}
         return submit('save-work-row', {...scope(), row:current.row, fingerprint:current.fingerprint, kind, day, ...times, reason},
             current.row === undefined ? 'Záznam byl přidán do výkazu.' : 'Pracovní úsek byl upraven.')
@@ -1652,7 +1706,7 @@ export function setupAttendance() {
         daily, dailyStatuses, selectedDailyDay, moveDailyDay, goToDailyToday, openDailySheet,
         balanceText, balanceDate, balanceFile, balanceFileInput, importBalances, exportComparison, compareExport, exportPart, overview, cover, taskOwners, waitingFor, openOverviewDay, signedHours, fundTolerance, gapMinutes, saveMergeLimit, mergeRows, toggleMergeRow, confirmMergeRows,
         mobileLayout, dayChooserOpen, toggleDayChooser, monthDays, pendingOnly, setPendingOnly, visibleRequests, selectedDay, selectDayFromTask, selectDayFromRow, showPendingRequests, dayHeading, canMergeDay, monthAbsences, dayIssueStyles, pendingDayReason,
-        workEdit, editWork, submitWorkCorrection, requestTitle, fullShiftEntry, proofEntry,
+        workEdit, editWork, editingSession, counterpart, counterpartOptions, repairLabel, repairSession, submitWorkCorrection, requestTitle, fullShiftEntry, proofEntry,
         calendar, calendarAccounts, defaultHolidayAccount, holidayRuleAccounts, calendarDayForm, holidayForm, removeCalendarDay, holidayRuleForm, ruleTypes, holidayDate, saveHolidayRule, removeHolidayRule,
         accounts, models, accountPanel, accountForm, modelForm, expandedModels, selectedModelVersions, displayModelVersion, activeModelVersion,
         modelWeek, modelCopy, copyModelDays, applyModelCopy,

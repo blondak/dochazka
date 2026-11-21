@@ -64,27 +64,32 @@ final class Timesheets
             $end = min($end, (new DateTimeImmutable($person['ends'], $start->getTimezone()))->modify('+1 day'));
         }
         $recorded = $person['sid'] === null || $start >= $end ? [] : $this->db->fetchAllAssociative(
-            "SELECT s.*, ss.service_at, d.name AS station FROM signal_session ss JOIN signal s USING (sid, device, session_key)
+            "SELECT s.*, ss.service_at, d.name AS station FROM signal_session ss JOIN attendance_signal s USING (sid, device, session_key)
              JOIN device d ON d.id = ss.device
              WHERE ss.sid = ? AND ss.duplicate_of IS NULL AND tstzrange(ss.first_event, ss.last_event, '[]') && tstzrange(?, ?, '[)')
              ORDER BY s.happened, s.device, s.event_id",
             [$person['sid'], $start->format(DATE_ATOM), $end->format(DATE_ATOM)],
         );
-        $signals = $sessions = [];
+        $signals = $sessions = $kinds = [];
         foreach ($recorded as $event) {
             $key = $event['device'].'/'.$event['session_key'];
             $service = $event['service_at'] !== null;
+            $stamp = (new DateTimeImmutable($event['happened']))->format('Y-m-d\TH:i:s.uP');
+            $kind = $event['kind'];
+            $kinds[$key][$kind] = ($kinds[$key][$kind] ?? 0) + 1;
             $sessions[$key] ??= [
                 'device' => (int) $event['device'], 'station' => $event['station'], 'session' => $event['session_key'],
-                'from' => null, 'to' => null, 'service' => $service,
+                'from' => null, 'to' => null, 'service' => $service, 'first' => $stamp,
             ];
             if ($event['kind'] === 'login') {
-                $sessions[$key]['from'] ??= (new DateTimeImmutable($event['happened']))->format(DATE_ATOM);
+                $sessions[$key]['from'] ??= $stamp;
             } elseif ($event['kind'] === 'logout') {
-                $sessions[$key]['to'] = (new DateTimeImmutable($event['happened']))->format(DATE_ATOM);
+                $sessions[$key]['to'] = $stamp;
             }
+            $sessions[$key]['last'] = $stamp;
+            if ($event['repair'] !== null) $sessions[$key]['repair'] = $event['repair'];
             if (!$service) {
-                unset($event['service_at'], $event['station']);
+                unset($event['service_at'], $event['station'], $event['repair']);
                 $signals[] = $event;
             }
         }
@@ -109,7 +114,20 @@ final class Timesheets
             if ($request['replaces_from'] === null) unset($request['replaces_from'], $request['replaces_to']);
         }
         unset($request);
-        $sessions = array_values(array_filter($sessions, static fn(array $session) => $session['from'] !== null));
+        foreach ($sessions as $key => &$session) {
+            if (!$session['service'] && !isset($kinds[$key]['gap'])) {
+                if ($session['to'] === null && $session['from'] === $session['first'] && ($kinds[$key]['login'] ?? 0) === 1) {
+                    $session['missing'] = 'logout';
+                    $session['limit'] = $session['last'];
+                } elseif ($kinds[$key] === ['logout'=>1]) {
+                    $session['missing'] = 'login';
+                    $session['limit'] = $session['to'];
+                }
+            }
+            unset($session['first'], $session['last']);
+        }
+        unset($session);
+        $sessions = array_values(array_filter($sessions, static fn(array $s) => $s['from'] !== null || isset($s['missing'])));
         $serviceRanges = [];
         foreach ($sessions as $session) {
             if ($session['service']) {
@@ -630,6 +648,64 @@ final class Timesheets
         $reason = trim($input['reason'] ?? '');
         if ($reason === '' || strlen($reason) > 4000 || str_contains($reason, "\0")) throw new Problem('Uveďte důvod úpravy.');
         return [$actor, $person, $sheet];
+    }
+
+    public function repairSession(array $input): array
+    {
+        [$actor, $person, $sheet] = $this->correctionContext($input);
+        $device = $input['device'] ?? null;
+        $key = $input['session'] ?? null;
+        $otherKey = $input['counterpart'] ?? null;
+        $undo = $input['undo'] ?? false;
+        if (!is_int($device) || !is_string($key) || !is_bool($undo) || ($otherKey !== null && !is_string($otherKey))
+            || (int) $undo + (int) isset($input['time']) + (int) ($otherKey !== null) !== 1) {
+            throw new Problem('Vyberte relaci a právě jeden způsob opravy.');
+        }
+        $station = array_column(array_filter($sheet['sessions'], static fn($s) => $s['device'] === $device && !$s['service']), null, 'session');
+        $row = $station[$key] ?? null;
+        if (!$row) throw new Problem('Pracovní relace už ve výkazu není.', 409);
+        $identity = ['sid'=>$person['sid'], 'device'=>$device, 'session_key'=>$row['session']];
+        $audit = ['employee'=>$person['id'], 'device'=>$device, 'session'=>$row['session'], 'reason'=>trim($input['reason'])];
+        if ($undo) {
+            $old = $this->db->fetchAssociative('DELETE FROM session_repair WHERE sid=? AND device=? AND session_key=? RETURNING *', array_values($identity));
+            if (!$old) throw new Problem('Doplnění už není platné.', 409);
+            $this->audit->audit($actor['id'], 'session-repair-undo', $audit + ['before'=>$old]);
+            return ['ok'=>true];
+        }
+        if (!isset($row['missing'])) throw new Problem('Relaci již nelze doplnit.', 409);
+        $zone = new \DateTimeZone('Europe/Prague');
+        $known = (new DateTimeImmutable($row['from'] ?? $row['to']))->setTimezone($zone);
+        $day = $known->setTime(0, 0);
+        $date = $day->format('Y-m-d');
+        if ($day->format('Y-m') !== $input['month'] || $date < $person['starts'] || ($person['ends'] !== null && $date > $person['ends'])) {
+            throw new Problem('Relace nespadá do zvoleného období evidence.');
+        }
+        $login = $row['missing'] === 'logout' ? $row : null;
+        if ($otherKey !== null) {
+            $other = $station[$otherKey] ?? null;
+            if (!isset($other['missing']) || $other['missing'] === $row['missing']) {
+                throw new Problem('Vyberte nepřiřazený protějšek na stejné stanici.');
+            }
+            $login ??= $other;
+            $logout = $row['missing'] === 'login' ? $row : $other;
+            $otherKey = $logout['session'];
+            $identity['session_key'] = $login['session'];
+            $start = new DateTimeImmutable($login['from']);
+            $end = new DateTimeImmutable($logout['to']);
+        } else {
+            $time = self::correctionTime($input['time'] ?? '', $day, null);
+            $start = $login ? $known : $time;
+            $end = $login ? $time : $known;
+        }
+        if ($start->setTimezone($zone)->format('Y-m-d') !== $date || $end->setTimezone($zone)->format('Y-m-d') !== $date
+            || $end <= $start || ($login && $end <= new DateTimeImmutable($login['limit'])) || $end > new DateTimeImmutable()) {
+            throw new Problem('Zkontrolujte časy. Odhlášení musí následovat po poslední události relace ve stejném dni a nesmí být v budoucnosti.');
+        }
+        $repair = $identity + ['counterpart'=>$otherKey, 'missing'=>$login ? 'logout' : 'login',
+            'begins'=>$start->format('Y-m-d\TH:i:s.uP'), 'ends'=>$end->format('Y-m-d\TH:i:s.uP')];
+        $this->db->insert('session_repair', $repair);
+        $this->audit->audit($actor['id'], 'session-repair', $audit + ['after'=>$repair]);
+        return ['ok'=>true];
     }
 
     public function saveWork(array $input): array

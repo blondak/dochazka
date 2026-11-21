@@ -952,6 +952,46 @@ def exercise(connect, php_command, check_locks=False):
     admin.call("session-control-apply",dict(apply_review(triple[0]),tokens=[r["token"] for r in triple]))
     assert [s["session"] for s in manager.call("sheet",november)["sessions"] if s["session"].startswith("5000.")] == ["5000.0xc"]
 
+    review_day = "2025-11-27"
+    def repair_sheet():
+        return manager.call("sheet",november)
+    def repair_args(key, **fields):
+        sheet = repair_sheet()
+        row = next(s for s in sheet["sessions"] if s["session"] == key)
+        return dict(november, device=row["device"], session=key, reason="Ověřeno s pracovníkem", fingerprint=sheet["fingerprint"], **fields)
+    def repair_rows():
+        return [s for s in repair_sheet()["sessions"] if s["session"].startswith("repair-")]
+    add_review_signal("repair-in","repair-a","login","08:00:00.123456")
+    add_review_signal("repair-out","repair-b","logout","09:00:00.654321")
+    assert [r["missing"] for r in repair_rows()] == ["logout","login"]
+    pairing = repair_args("repair-b",counterpart="repair-a")
+    hr.call("repair-session",pairing,403)
+    manager_b.call("repair-session",pairing,403)
+    manager.call("repair-session",dict(pairing,reason=" "),422)
+    manager.call("repair-session",pairing)
+    manager.call("repair-session",pairing,409)
+    fixed, = repair_rows()
+    assert fixed["repair"] == "paired" and fixed["from"].split(".")[1].startswith("123456") and ".654321" in fixed["to"]
+    assert full_day_rows(repair_sheet(),review_day)[0][2] == 3600
+    daily = manager.call("daily-attendance",{"day":review_day})
+    assert next(p for p in daily["people"] if p["id"] == employee)["worked_seconds"] == 3600
+    manager.call("repair-session",repair_args("repair-a",undo=True))
+    assert len(repair_rows()) == 2
+    manager.call("repair-session",repair_args("repair-b",time="10:00"),422)
+    manager.call("repair-session",repair_args("repair-b",time="08:30"))
+    assert next(r for r in repair_rows() if r["session"] == "repair-b")["repair"] == "manual"
+    manager.call("repair-session",repair_args("repair-b",undo=True))
+    manager.call("repair-session",repair_args("repair-a",time="08:45:05"))
+    assert full_day_rows(repair_sheet(),review_day)[0][2] == 2705
+    assert add_review_signal("repair-in","repair-a","login","08:00:00.123456") == "duplicate"
+    assert any(r.get("repair") == "manual" for r in repair_rows())
+    add_review_signal("repair-sleep","repair-a","sleep","08:15:00")
+    add_review_signal("repair-resume","repair-a","resume","08:20:00")
+    assert any(r.get("repair") == "manual" for r in repair_rows())
+    add_review_signal("repair-real-out","repair-a","logout","08:55:05")
+    assert all("repair" not in r for r in repair_rows())
+    assert sum(r[2] for r in full_day_rows(repair_sheet(),review_day)) == 3005
+
     # Keep this historical employee and break rule out of the Docker browser test period.
     admin.call("attendance-account", dict(account, break_rule=dict(break_rule, effective_on="2025-12-01", enabled=False)))
     historical_person = next(person for person in admin.call("people") if person["id"] == employee)

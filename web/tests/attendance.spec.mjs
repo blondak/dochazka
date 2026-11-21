@@ -907,6 +907,41 @@ test('first steps disappears as soon as the last linked agenda contains data', a
     await expect(page.getByRole('heading', {name:'Zaměstnanci', exact:true})).toBeVisible()
 })
 
+test('a team manager completes a login in the work dialog or links an orphan logout', async ({page}) => {
+    const login = '2026-11-17T08:01:02.123456+01:00'
+    const logout = '2026-11-17T10:02:03.123456+01:00'
+    const station = {device:10,station:'PC-10',service:false}
+    const sessions = [{...station,session:'login-key',from:login,to:null,limit:login,missing:'logout'},
+        {...station,session:'logout-key',from:null,to:logout,limit:logout,missing:'login'}]
+    const saved = []
+    await openApp(page, manager, {
+        people:() => [manager, employee], sheet:() => sheet({sessions}),
+        'repair-session': input => { saved.push(input); return {ok:true} },
+    })
+    await page.getByRole('combobox',{name:'Osoba'}).click()
+    await page.getByRole('option',{name:employee.name}).click()
+    const add = page.getByRole('button',{name:'Doplnit odhlášení'})
+    await add.click()
+    const dialog = page.getByRole('dialog',{name:'Doplnit odhlášení'})
+    await expect(dialog.getByLabel('Začátek')).toHaveValue('08:01:02')
+    await expect(dialog.getByLabel('Začátek')).toBeDisabled()
+    await dialog.getByLabel('Konec').fill('12:30:00')
+    await dialog.getByLabel('Důvod úpravy').fill('Potvrzený odchod')
+    await dialog.getByRole('button',{name:'Uložit doplnění'}).click()
+    await expect(dialog).toBeHidden()
+    expect(saved[0]).toMatchObject({employee:employee.id,session:'login-key',device:10,time:'12:30:00'})
+    await add.click()
+    await dialog.getByRole('combobox',{name:'Zdroj chybějícího času'}).click()
+    await page.getByRole('option',{name:/logout-key/}).click()
+    await expect(dialog.getByLabel('Konec')).toHaveValue('10:02:03')
+    await expect(dialog.getByLabel('Konec')).toBeDisabled()
+    await dialog.getByLabel('Důvod úpravy').fill('Potvrzená dvojice')
+    await dialog.getByRole('button',{name:'Uložit doplnění'}).click()
+    await expect(dialog).toBeHidden()
+    expect(saved[1]).toMatchObject({session:'login-key',counterpart:'logout-key'})
+    expect(saved[1]).not.toHaveProperty('time')
+})
+
 test('a manager edits a prefilled interval and adds work on a hidden Saturday', async ({page}) => {
     await page.setViewportSize({width:390,height:780})
     const rows = [{day:'2026-11-17', kind:'PRACE', from:'2026-11-17T08:00:03+01:00', to:'2026-11-17T17:05:09+01:00'}]

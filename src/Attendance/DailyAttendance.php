@@ -42,7 +42,7 @@ final class DailyAttendance
         $events = $sids === [] ? [] : $this->db->createQueryBuilder()
             ->select('s.sid', 's.kind', 's.happened', 's.device', 's.session_key', 'd.revoked', 'ss.service_at', 'ss.first_event')
             ->from('signal_session', 'ss')
-            ->innerJoin('ss', 'signal', 's', 's.sid = ss.sid AND s.device = ss.device AND s.session_key = ss.session_key')
+            ->innerJoin('ss', 'attendance_signal', 's', 's.sid = ss.sid AND s.device = ss.device AND s.session_key = ss.session_key')
             ->innerJoin('ss', 'device', 'd', 'd.id = ss.device')
             ->where('ss.sid IN (:sids)', 'ss.duplicate_of IS NULL', 's.happened <= :cutoff')
             ->andWhere("(s.happened < :end OR s.kind = 'logout')")

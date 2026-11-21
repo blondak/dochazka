@@ -97,6 +97,8 @@ final class DuplicateSessions
                 FROM signal s WHERE (s.sid,s.device,s.session_key)=(ss.sid,ss.device,ss.session_key)
             ) stats ON stats.login=ss.first_event
             WHERE ss.first_event >= :start AND ss.first_event < :end $filter
+                AND NOT EXISTS (SELECT FROM session_repair r WHERE r.sid=ss.sid AND r.device=ss.device
+                    AND ss.session_key IN (r.session_key,r.counterpart))
             ORDER BY employee,device,boot,day,ss.first_event,ss.session_key
             SQL, $params);
         $result = $group = [];

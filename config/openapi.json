@@ -619,8 +619,11 @@
           "session": {
             "type": "string"
           },
+          "missing":{"enum":["login","logout"]},
+          "limit":{"type":"string","format":"date-time"},
+          "repair":{"enum":["manual","paired"]},
           "from": {
-            "type": "string",
+            "type": ["string","null"],
             "format": "date-time"
           },
           "to": {
