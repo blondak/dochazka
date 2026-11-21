@@ -1618,6 +1618,7 @@ export function setupAttendance() {
         window.clearInterval(dailyTimer)
     })
     return {
+        appVersion: import.meta.env.VITE_APP_VERSION || 'vývojová sestava',
         offline, starting, setupAvailable, initial, createAdmin, submitRequest, submitProof, showProof, preview, proofVisible,
         accountMenuOpen, settingsVisible, passwords, changePassword, showSettings, clearSettings, signInWithPasskey,
         passkeyAvailable, passkeyList, newPasskey, addPasskey, removePasskey,

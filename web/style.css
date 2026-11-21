@@ -33,7 +33,7 @@ p, small {
     border-bottom: 1px solid var(--p-content-border-color, #dfe7e3);
 }
 
-.header-content, .app-content {
+.header-content, .app-content, .app-footer {
     width: min(100%, 1600px);
     margin-inline: auto;
     padding-inline: clamp(1rem, 3vw, 2rem);
@@ -130,6 +130,10 @@ p, small {
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
     padding-block: 1.5rem 3rem;
+}
+
+.app-footer {
+    padding-bottom: 1rem;
 }
 
 .fields, .record-actions, .record-title {

@@ -4,6 +4,7 @@ WORKDIR /build/web
 COPY web/package*.json ./
 RUN npm ci
 COPY web/ ./
+ARG VITE_APP_VERSION
 RUN npm run build
 COPY bin/docs-assets.sh /build/bin/docs-assets.sh
 RUN sh /build/bin/docs-assets.sh

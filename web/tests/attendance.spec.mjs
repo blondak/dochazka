@@ -83,6 +83,7 @@ test('first run and invitation support keyboard, labels and small screens', asyn
         activate:data => { activation = data; return {ok:true} },
     })
     await expect(page.getByRole('heading', {name:'První spuštění'})).toBeVisible()
+    await expect(page.getByRole('contentinfo')).toHaveText('Verze centrály · ' + (process.env.VITE_APP_VERSION || 'vývojová sestava'))
     await assertFits(page)
     await assertAccessible(page)
     await page.getByLabel('Instalační kód', {exact:true}).fill('local-installation-token')

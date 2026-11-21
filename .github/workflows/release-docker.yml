@@ -26,8 +26,8 @@ jobs:
           web="$repository:web-$version"
           enroll="$repository:enroll-$version"
           source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          docker build --target app --label "org.opencontainers.image.source=$source" -t "$app" .
-          docker build --target web --label "org.opencontainers.image.source=$source" -t "$web" .
+          docker build --target app --label "org.opencontainers.image.source=$source" --label "org.opencontainers.image.version=$version" -t "$app" .
+          docker build --target web --label "org.opencontainers.image.source=$source" --label "org.opencontainers.image.version=$version" --build-arg "VITE_APP_VERSION=$version" -t "$web" .
           docker build --label "org.opencontainers.image.source=$source" -t "$enroll" deploy/gpo
           bash tests/deploy.sh "$app" "$web"
           APP_IMAGE="$app" WEB_IMAGE="$web" GPO_IMAGE="$enroll" bash tests/gpo.sh
