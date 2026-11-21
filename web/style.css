@@ -342,18 +342,30 @@ p, small {
     padding-block: .1rem;
 }
 
-.month-days .p-button {
+.month-day-cell {
+    display: grid;
+    grid-template-columns: 5.8rem 1fr;
+    align-items: center;
+    gap: .25rem;
+}
+
+.month-day-cell .p-button {
+    justify-content: flex-start;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
     padding-block: .2rem;
 }
 
-.month-days .today-tag {
-    margin-inline-start: .25rem;
-    font-size: .7rem;
-    padding-block: 0;
+.month-day-indicators {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem;
 }
 
-.day-attention, .day-request-rejected {
-    margin-inline-start: .4rem;
+.month-days .today-tag {
+    font-size: .7rem;
+    padding-block: 0;
 }
 
 .day-attention-review {

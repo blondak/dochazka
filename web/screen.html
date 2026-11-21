@@ -490,19 +490,23 @@
                                     :table-props="{'aria-labelledby':'month-days-title'}">
                                     <PvColumn header="Den">
                                         <template #body="{ data }">
-                                            <PvButton :label="data.label" :data-sheet-day="data.key" :aria-pressed="data.key === selectedDay?.key"
-                                                :aria-current="data.today ? 'date' : undefined" aria-controls="day-detail"
-                                                text size="small" />
-                                            <i v-if="data.holiday" class="pi pi-calendar" role="img" :aria-label="data.holiday.name"
-                                                v-tooltip.top="data.holiday.name"></i>
-                                            <PvTag v-if="data.today" value="Dnes" severity="info" class="today-tag" />
-                                            <i v-if="data.attention" class="day-attention" :class="[
-                                                data.attention.reasons.length === 1 && data.attention.reasons[0] === pendingDayReason
-                                                    ? 'pi pi-clock' : dayIssueStyles[data.attention.status].icon,
-                                                data.attention.status === 'missing' ? 'day-attention-missing' : 'day-attention-review']"
-                                                role="img" :aria-label="data.attention.reasons.join(' ')" v-tooltip.top="data.attention.reasons[0]"></i>
-                                            <i v-if="data.requests.some(request => request.status === 'rejected')" class="pi pi-times-circle day-request-rejected"
-                                                role="img" aria-label="Zamítnutá žádost" v-tooltip.top="'Zamítnutá žádost'"></i>
+                                            <div class="month-day-cell">
+                                                <PvButton :label="data.label" :data-sheet-day="data.key" :aria-pressed="data.key === selectedDay?.key"
+                                                    :aria-current="data.today ? 'date' : undefined" aria-controls="day-detail"
+                                                    text size="small" />
+                                                <span class="month-day-indicators">
+                                                    <i v-if="data.attention" class="day-attention" :class="[
+                                                        data.attention.reasons.length === 1 && data.attention.reasons[0] === pendingDayReason
+                                                            ? 'pi pi-clock' : dayIssueStyles[data.attention.status].icon,
+                                                        data.attention.status === 'missing' ? 'day-attention-missing' : 'day-attention-review']"
+                                                        role="img" :aria-label="data.attention.reasons.join(' ')" v-tooltip.top="data.attention.reasons[0]"></i>
+                                                    <i v-if="data.requests.some(request => request.status === 'rejected')" class="pi pi-times-circle day-request-rejected"
+                                                        role="img" aria-label="Zamítnutá žádost" v-tooltip.top="'Zamítnutá žádost'"></i>
+                                                    <i v-if="data.holiday" class="pi pi-calendar" role="img" :aria-label="data.holiday.name"
+                                                        v-tooltip.top="data.holiday.name"></i>
+                                                    <PvTag v-if="data.today" value="Dnes" severity="info" class="today-tag" />
+                                                </span>
+                                            </div>
                                         </template>
                                     </PvColumn>
                                     <PvColumn header="Uznaná doba">

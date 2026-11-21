@@ -1026,6 +1026,7 @@ test('the day detail lists request status and the month marks pending and reject
 
 test('a planned weekend with missing attendance is visible and review icons explain each day', async ({page}) => {
     await openApp(page, employee, {sheet:() => sheet({
+        calendar_days:{'2026-11-02':{name:'Firemní volno',account:'SVATEK'}},
         planned_shifts:{'2026-11-14':[{from:'2026-11-14T08:00:00+01:00',to:'2026-11-14T16:00:00+01:00'}]},
         day_issues:{
             '2026-11-14':{status:'missing', reasons:['Plánovaná směna bez záznamu o práci.']},
@@ -1047,6 +1048,16 @@ test('a planned weekend with missing attendance is visible and review icons expl
     await expect(detail).toContainText('Chybí odhlášení.')
     await expect(detail).toContainText('Chybí povinný doklad.')
     await expect(month.getByRole('row', {name:/17\. 11\./}).getByRole('img')).toHaveCount(0)
+    const holiday = month.getByRole('img', {name:'Firemní volno'})
+    const review = monday.getByRole('img', {name:/Chybí odhlášení/})
+    for (const width of [1280, 390]) {
+        await page.setViewportSize({width, height:800})
+        if (width === 390) await page.getByRole('button', {name:'Vybrat jiný den'}).click()
+        await expect(holiday).toBeVisible()
+        const positions = await Promise.all([holiday, missing, review].map(icon => icon.boundingBox()))
+        const left = positions.map(box => box.x)
+        expect(Math.max(...left) - Math.min(...left)).toBeLessThan(1)
+    }
 })
 
 test('administrator creates a custom account and assigns a four-hour work model', async ({page}) => {
