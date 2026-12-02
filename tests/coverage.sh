@@ -18,5 +18,6 @@ export PHP_TEST_ROUTER="$PWD/tests/coverage/router.php"
 PCOV_CATALOG=1 "$php_bin" tests/coverage/catalog.php
 "$php_bin" bin/console api:openapi
 "$php_bin" tests/timesheet.php
+"$php_bin" tests/password-policy.php
 python3 tests/workflow.py
 python3 tests/coverage/report.py "$ATTENDANCE_COVERAGE_DIR"

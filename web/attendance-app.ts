@@ -518,6 +518,7 @@ export function setupAttendance() {
     let photoRequest = 0
     let cameraRequest = 0
     const busy=ref(false),error=ref(''),notice=ref(''), login=ref(''),password=ref(''),activation=ref(false),code=ref('')
+    const passwordRequirements = ref('')
     const starting=ref(true), setupAvailable=ref(false)
     const serviceCode = /^#service-session=([a-f0-9]{64})$/.exec(location.hash)?.[1]
     const serviceContext = ref<{station:string;from:string}|null>(null)
@@ -1666,7 +1667,9 @@ export function setupAttendance() {
                 serviceContext.value = await api('service-session-details', {code:serviceCode})
                 return
             }
-            setupAvailable.value=(await api<{available:boolean}>('setup-status')).available
+            const status = await api<{available:boolean; password_requirements:string}>('setup-status')
+            setupAvailable.value = status.available
+            passwordRequirements.value = status.password_requirements
             if(!setupAvailable.value) await setupUser(await api('me'))
         } catch(e) {
             if (!(e instanceof ApiError && e.status === 401)) error.value=(e as Error).message
@@ -1688,7 +1691,7 @@ export function setupAttendance() {
     })
     return {
         appVersion: import.meta.env.VITE_APP_VERSION || 'vývojová sestava',
-        offline, starting, setupAvailable, initial, createAdmin, submitRequest, submitProof, showProof, preview, proofVisible,
+        offline, starting, setupAvailable, passwordRequirements, initial, createAdmin, submitRequest, submitProof, showProof, preview, proofVisible,
         accountMenuOpen, settingsVisible, passwords, changePassword, showSettings, clearSettings, signInWithPasskey,
         passkeyAvailable, passkeyList, newPasskey, addPasskey, removePasskey,
         photoVisible, photoPreview, adjusted, scanMessage, cameraInput, mobileCamera, selectProof, openCamera,

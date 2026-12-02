@@ -36,7 +36,7 @@ class Employee
     #[ORM\Column(name: 'invite_until', type: 'datetimetz_immutable', nullable: true)]
     public ?DateTimeImmutable $inviteUntil = null;
 
-    public static function administrator(string $login, string $name, #[\SensitiveParameter] string $password, OrgUnit $unit): self
+    public static function administrator(string $login, string $name, #[\SensitiveParameter] string $passwordHash, OrgUnit $unit): self
     {
         $employee = new self;
         $employee->login = $login;
@@ -44,7 +44,7 @@ class Employee
         $employee->roles = ['admin'];
         $employee->attendanceEnabled = false;
         $employee->orgUnit = $unit;
-        $employee->passwordHash = password_hash($password, PASSWORD_DEFAULT);
+        $employee->passwordHash = $passwordHash;
         $employee->credentialsReady = true;
         $employee->starts = new DateTimeImmutable('today');
         return $employee;

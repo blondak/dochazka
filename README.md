@@ -13,10 +13,12 @@ Rozbalte archiv **central-deploy.tar.gz** z vydání centrály a ve stejném adr
 ~~~dotenv
 TRAEFIK_NETWORK=traefik
 DB_PASSWORD=sem-vlozte-vygenerovane-heslo
-APP_IMAGE=ghcr.io/blondak/dochazka:php-0.0.8
-WEB_IMAGE=ghcr.io/blondak/dochazka:web-0.0.8
+APP_IMAGE=ghcr.io/blondak/dochazka:php-0.0.9
+WEB_IMAGE=ghcr.io/blondak/dochazka:web-0.0.9
 SETUP_TOKEN=sem-vlozte-vygenerovany-kod
 PASSKEY_ORIGIN=https://dochazka.example.cz
+PASSWORD_MIN_LENGTH=12
+PASSWORD_COMPLEXITY_LEVEL=0
 ~~~
 
 ~~~sh
@@ -28,7 +30,7 @@ Traefik směruje na **http://dochazka-web:80**. Toto jméno funguje na sdílené
 
 Pro nasazení nejnovějšího stabilního vydání použijte jako dvojici `ghcr.io/blondak/dochazka:php-latest` a `ghcr.io/blondak/dochazka:web-latest`. Po vydání se oba tagy posunou na nové obrazy. Nasazení konkrétní verze použije číslované tagy z ukázky výše.
 
-Nastavené obrazy ověříte příkazem `docker compose config --images`. Po stažení aktualizace spusťte ve stejném Compose projektu také `up -d --no-build`, aby se nové obrazy použily v běžících kontejnerech. Vydání následující po 0.0.8 zobrazují číslo verze webového obrazu v zápatí. Lokální sestavení bez čísla vydání zobrazuje „vývojová sestava“.
+Nastavené obrazy ověříte příkazem `docker compose config --images`. Po stažení aktualizace spusťte ve stejném Compose projektu také `up -d --no-build`, aby se nové obrazy použily v běžících kontejnerech. Od verze 0.0.9 se v zápatí zobrazuje číslo verze webového obrazu. Lokální sestavení bez čísla vydání zobrazuje „vývojová sestava“.
 
 Při prvním otevření webu průvodce požádá o instalační kód a údaje správce. Po založení účtu se kód už nedá použít. **První kroky** zůstávají v bočním menu, dokud chybí organizační jednotka, nearchivovaný zaměstnanec se zpracováním docházky nebo neodvolané zařízení.
 
@@ -59,6 +61,17 @@ Role **Personalista** (`hr`) zpřístupňuje zaměstnance, pracovní modely a fo
 Volba **Zpracovávat docházku** určuje, zda centrála pro účet přijímá nové docházkové události a zahrnuje jeho výkaz do uzávěrek. Při zapnutí je povinné osobní číslo pro mzdový export. Technický účet s vypnutou volbou se může přihlašovat a používat přidělené role i bez osobního čísla. Archivace ihned ukončí přístup k účtu a uzavře období evidence nejpozději k datu archivace. Žádosti, výkazy a vydané exporty zůstávají uložené. Správce může účet zobrazit volbou **Zobrazit archivované** a zrušit archivaci.
 
 Tlačítko **Pozvánka** vytvoří jednorázový kód s platností 48 hodin. Zaměstnanec zvolí **Mám pozvánku**, nastaví heslo a přihlásí se. Při zapomenutí hesla může správce vydat novou pozvánku.
+
+Minimální délku nového hesla nastavíte v `.env` pomocí `PASSWORD_MIN_LENGTH` (1–72, výchozí 12). Délka se počítá v bajtech UTF-8. Například „č“ zabírá dva bajty. Horní hranice hesla je vždy 72 bajtů.
+
+| `PASSWORD_COMPLEXITY_LEVEL` | Co musí heslo obsahovat |
+| --- | --- |
+| `0` (výchozí) | Stačí dodržet délku. |
+| `1` | Písmeno a číslici. |
+| `2` | Malé písmeno, velké písmeno a číslici. |
+| `3` | Malé písmeno, velké písmeno, číslici a speciální znak (symbol nebo interpunkci). |
+
+Po změně `.env` znovu spusťte příkaz `up -d --no-build` z návodu k nasazení výše. Pravidla platí při založení správce (i přes konzoli), aktivaci nebo obnově účtu a změně hesla. Stávající hesla fungují až do jejich změny.
 
 Po změně hesla zůstává přihlášený aktuální prohlížeč. Ostatní relace vyžadují nové přihlášení. Po nastavení hesla z nové pozvánky se ukončí všechny staré relace a uživatel si zaregistruje passkeys znovu.
 
@@ -168,7 +181,7 @@ Pokud proxy podporuje integrované ověření Windows, přidejte `-ProxyUseDefau
 | Tag v repozitáři | Výstup |
 | --- | --- |
 | [agent-v0.0.7](https://github.com/blondak/dochazka/releases/tag/agent-v0.0.7) | Dva balíčky Windows x64 a kontrolní součty SHA256. CI ověřuje self-test i skutečné spuštění služby pro oba balíčky. |
-| [docker-v0.0.8](https://github.com/blondak/dochazka/releases/tag/docker-v0.0.8) | Nasazovací archiv `central-deploy.tar.gz` a obrazy `php-0.0.8`, `web-0.0.8` a `enroll-0.0.8` v GitHub Container Registry. Archiv obsahuje i instalátor brány na Debianu. |
+| [docker-v0.0.9](https://github.com/blondak/dochazka/releases/tag/docker-v0.0.9) | Nasazovací archiv `central-deploy.tar.gz` a obrazy `php-0.0.9`, `web-0.0.9` a `enroll-0.0.9` v GitHub Container Registry. Archiv obsahuje i instalátor brány na Debianu. |
 
 Integrační test **tests/workflow.py** potřebuje PHP 8.4 a přístup k testovací PostgreSQL přes proměnné **PGHOST**, **PGPORT**, **PGDATABASE**, **PGUSER** a **PGPASSWORD**. Vytvoří vlastní dočasné schéma. Samostatný test výpočtu výkazu spustíte jako **php tests/timesheet.php**.
 

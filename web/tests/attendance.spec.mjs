@@ -37,7 +37,7 @@ async function navigate(page, section) {
 async function openApp(page, user, endpoints = {}, path = '/', now = fixedTime) {
     await page.clock.setFixedTime(now)
     const handlers = {
-        'setup-status': () => ({available:false}),
+        'setup-status': () => ({available:false, password_requirements:'Heslo musí mít 12 až 72 bajtů v UTF-8.'}),
         'passkey-status': () => ({available:false}),
         me: () => user || {status:401, body:{error:'Přihlaste se.'}},
         people: () => [user],
@@ -77,8 +77,9 @@ test('first run and invitation support keyboard, labels and small screens', asyn
     await page.setViewportSize({width:320,height:720})
     let setupData
     let activation
+    const requirements = 'Heslo musí mít 6 až 72 bajtů v UTF-8. Použijte písmeno a číslici.'
     await openApp(page, null, {
-        'setup-status':() => ({available:true}),
+        'setup-status':() => ({available:true, password_requirements:requirements}),
         setup:data => { setupData = data; return {ok:true} },
         activate:data => { activation = data; return {ok:true} },
     })
@@ -90,7 +91,8 @@ test('first run and invitation support keyboard, labels and small screens', asyn
     await page.getByLabel('Jméno správce').fill(administrator.name)
     await page.getByLabel('Uživatelské jméno').fill('spravce')
     const password = page.getByLabel('Heslo', {exact:true})
-    await password.fill('Generated-secret-1')
+    await expect(password).toHaveAccessibleDescription(requirements)
+    await password.fill('Krátké1')
     const reveal = page.getByRole('button', {name:'Zobrazit heslo'}).nth(1)
     await reveal.focus()
     await page.keyboard.press('Space')
@@ -98,7 +100,7 @@ test('first run and invitation support keyboard, labels and small screens', asyn
     await expect(page.getByRole('button', {name:'Skrýt heslo'})).toBeFocused()
     await page.keyboard.press('Space')
     await expect(password).toHaveAttribute('type', 'password')
-    await page.getByLabel('Heslo znovu').fill('Generated-secret-1')
+    await page.getByLabel('Heslo znovu').fill('Krátké1')
     await page.getByRole('button', {name:'Založit správce'}).click()
     await expect(page.getByLabel('Uživatelské jméno')).toHaveValue('spravce')
     expect(setupData.login).toBe('spravce')
@@ -106,10 +108,11 @@ test('first run and invitation support keyboard, labels and small screens', asyn
     await page.getByRole('button', {name:'Mám pozvánku'}).click()
     await expect(page.getByLabel('Nové heslo')).toHaveValue('')
     await page.getByLabel('Kód pozvánky').fill('single-use-code')
-    await page.getByLabel('Nové heslo').fill('Generated-secret-2')
+    await expect(page.getByLabel('Nové heslo')).toHaveAccessibleDescription(requirements)
+    await page.getByLabel('Nové heslo').fill('krátké2')
     await page.getByRole('button', {name:'Nastavit heslo'}).click()
     await expect(page.getByRole('status')).toContainText('Heslo bylo nastaveno.')
-    expect(activation).toEqual({code:'single-use-code',password:'Generated-secret-2'})
+    expect(activation).toEqual({code:'single-use-code',password:'krátké2'})
 })
 
 test('employee sees a new doctor request in its month with the correct local time', async ({page}) => {

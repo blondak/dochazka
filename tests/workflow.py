@@ -1010,12 +1010,14 @@ def exercise(connect, php_command, check_locks=False):
 
 def exercise_setup(connect, token):
     client = Client(connect)
-    assert client.call("setup-status") == {"available": True}
+    status = client.call("setup-status")
+    assert status["available"] and status["password_requirements"]
     account = {"name": "Testovací správce", "login": "root", "password": pw}
     client.call("setup", dict(account, token="invalid"), 403)
     client.call("setup", dict(account, token=token), 403, web=False)
+    client.call("setup", dict(account, token=token, password=""), 422)
     client.call("setup", dict(account, token=token))
-    assert client.call("setup-status") == {"available": False}
+    assert client.call("setup-status") == dict(status, available=False)
     client.call("setup", dict(account, token=token), 409)
 
 

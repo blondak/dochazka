@@ -17,6 +17,7 @@ final class Accounts
         private Connection $db,
         private OrgUnits $units, private EntityManagerInterface $em,
         private Session $session,
+        private PasswordPolicy $passwordPolicy,
     ) {}
 
     public function actor(string|array|null $role = null): array
@@ -104,7 +105,7 @@ final class Accounts
     public function changePassword(#[\SensitiveParameter] array $input): array
     {
         $employee = $this->verifyOwnPassword($input['current_password'] ?? '');
-        $employee->passwordHash = self::newPasswordHash($input['new_password'] ?? '');
+        $employee->passwordHash = $this->passwordPolicy->hash($input['new_password'] ?? '');
         $employee->credentialsReady = true;
         $employee->invitation = null;
         $employee->inviteUntil = null;
@@ -112,14 +113,6 @@ final class Accounts
         $this->session->getSection('auth')->set('version', $employee->sessionVersion);
         $this->session->regenerateId();
         return ['ok' => true];
-    }
-
-    private static function newPasswordHash(#[\SensitiveParameter] string $password): string
-    {
-        if (strlen($password) < 12 || strlen($password) > 72 || str_contains($password, "\0")) {
-            throw new Problem('Heslo musí mít 12 až 72 bajtů.');
-        }
-        return password_hash($password, PASSWORD_DEFAULT);
     }
 
     public function activate(array $i): array
@@ -130,7 +123,7 @@ final class Accounts
         if (!$employee || $employee->archivedOn !== null || !$employee->inviteUntil || $employee->inviteUntil <= new DateTimeImmutable()) {
             throw new Problem('Pozvánka již není platná.');
         }
-        $employee->passwordHash = self::newPasswordHash($i['password'] ?? '');
+        $employee->passwordHash = $this->passwordPolicy->hash($i['password'] ?? '');
         $employee->credentialsReady = true;
         $employee->invitation = null;
         $employee->inviteUntil = null;

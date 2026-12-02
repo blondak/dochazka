@@ -116,7 +116,7 @@ requestBody:
                 required: [current_password, new_password]
                 properties:
                     current_password: {type: string, writeOnly: true}
-                    new_password: {type: string, writeOnly: true}
+                    new_password: {$ref: '#/components/schemas/NewPassword'}
 responses:
     '200': {$ref: '#/components/responses/Activate'}
     '401': {$ref: '#/components/responses/Error401'}

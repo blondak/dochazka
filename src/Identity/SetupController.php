@@ -28,7 +28,10 @@ responses:
             application/json:
                 schema:
                     type: object
-                    properties: {available: {type: boolean}}
+                    required: [available, password_requirements]
+                    properties:
+                        available: {type: boolean}
+                        password_requirements: {type: string, description: "Aktuální pravidla pro nové heslo"}
 NEON)]
     public function status(ApiRequest $request, ApiResponse $response): ApiResponse
     {
@@ -52,7 +55,7 @@ requestBody:
                     token: {type: string, writeOnly: true}
                     name: {type: string}
                     login: {type: string}
-                    password: {type: string, writeOnly: true}
+                    password: {$ref: '#/components/schemas/NewPassword'}
 responses:
     '200': {$ref: '#/components/responses/Activate'}
     '403': {$ref: '#/components/responses/Error403'}

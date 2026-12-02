@@ -26,6 +26,8 @@ services:
         condition: service_healthy
     environment:
       PGPASSWORD: ${DB_PASSWORD}
+      PASSWORD_MIN_LENGTH: ${PASSWORD_MIN_LENGTH:-12}
+      PASSWORD_COMPLEXITY_LEVEL: ${PASSWORD_COMPLEXITY_LEVEL:-0}
       SETUP_TOKEN: ${SETUP_TOKEN:-}
       PASSKEY_ORIGIN: ${PASSKEY_ORIGIN:-}
     command: ["sh","-ec","php bin/console db:migrate && exec php-fpm -F"]

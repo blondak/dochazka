@@ -670,8 +670,7 @@
                                         "writeOnly": true
                                     },
                                     "new_password": {
-                                        "type": "string",
-                                        "writeOnly": true
+                                        "$ref": "#/components/schemas/NewPassword"
                                     }
                                 }
                             }
@@ -3277,8 +3276,7 @@
                                         "type": "string"
                                     },
                                     "password": {
-                                        "type": "string",
-                                        "writeOnly": true
+                                        "$ref": "#/components/schemas/NewPassword"
                                     }
                                 }
                             }
@@ -3324,9 +3322,17 @@
                             "application/json": {
                                 "schema": {
                                     "type": "object",
+                                    "required": [
+                                        "available",
+                                        "password_requirements"
+                                    ],
                                     "properties": {
                                         "available": {
                                             "type": "boolean"
+                                        },
+                                        "password_requirements": {
+                                            "type": "string",
+                                            "description": "Aktuální pravidla pro nové heslo"
                                         }
                                     }
                                 }
@@ -3593,6 +3599,12 @@
     },
     "components": {
         "schemas": {
+            "NewPassword": {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true,
+                "description": "Požadovanou délku v bajtech a složitost hesla vrací setup-status v poli password_requirements."
+            },
             "SessionControlPeriod": {
                 "type": "object",
                 "required": [
@@ -5808,8 +5820,7 @@
                                     "type": "string"
                                 },
                                 "password": {
-                                    "type": "string",
-                                    "minLength": 12
+                                    "$ref": "#/components/schemas/NewPassword"
                                 }
                             },
                             "required": [

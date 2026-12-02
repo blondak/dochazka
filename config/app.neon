@@ -47,6 +47,7 @@ services:
     - Dochazka\Http\JsonEndpoint
     - Dochazka\Http\OpenApiCommand(destination: %projectRoot%/public/openapi.json)
     - Dochazka\Audit\AuditTrail
+    - Dochazka\Identity\PasswordPolicy::fromEnvironment
     - Dochazka\Identity\Accounts
     - Dochazka\Identity\Passkeys(origin: %passkeyOrigin%)
     - Dochazka\Identity\PasskeyController

@@ -66,8 +66,9 @@
                 <label for="setup-login">Uživatelské jméno</label>
                 <PvInputText id="setup-login" v-model.trim="initial.login" autocomplete="username" required maxlength="200" fluid />
                 <label for="setup-password">Heslo</label>
-                <PvPassword v-model="initial.password" input-id="setup-password" :input-props="{autocomplete:'new-password', minlength:12, maxlength:72}"
+                <PvPassword v-model="initial.password" input-id="setup-password" :input-props="{autocomplete:'new-password', 'aria-describedby':'setup-password-hint'}"
                     required toggle-mask fluid />
+                <small id="setup-password-hint">{{ passwordRequirements }}</small>
                 <label for="setup-repeat">Heslo znovu</label>
                 <PvPassword v-model="initial.repeat" input-id="setup-repeat" :input-props="{autocomplete:'new-password'}" required fluid />
                 <PvButton type="submit" label="Založit správce" :loading="busy" />
@@ -89,8 +90,9 @@
                 </template>
                 <label for="password">{{ activation ? 'Nové heslo' : 'Heslo' }}</label>
                 <PvPassword :key="activation" v-model="password" input-id="password"
-                    :input-props="{autocomplete:activation ? 'new-password' : 'current-password', minlength:activation ? 12 : undefined}"
+                    :input-props="{autocomplete:activation ? 'new-password' : 'current-password', 'aria-describedby':activation ? 'activation-password-hint' : undefined}"
                     required toggle-mask fluid />
+                <small v-if="activation" id="activation-password-hint">{{ passwordRequirements }}</small>
                 <PvButton type="submit" :label="activation ? 'Nastavit heslo' : 'Přihlásit se'" :loading="busy" />
                 <PvButton v-if="passkeyAvailable && !activation" type="button" label="Přihlásit se pomocí passkey" icon="pi pi-key"
                     outlined :disabled="busy" @click="signInWithPasskey" />
@@ -1566,7 +1568,8 @@
         <label for="current-password">Současné heslo</label>
         <PvPassword v-model="passwords.current" input-id="current-password" :input-props="{autocomplete:'current-password'}" required toggle-mask fluid />
         <label for="new-password">Nové heslo</label>
-        <PvPassword v-model="passwords.next" input-id="new-password" :input-props="{autocomplete:'new-password', minlength:12, maxlength:72}" required toggle-mask fluid />
+        <PvPassword v-model="passwords.next" input-id="new-password" :input-props="{autocomplete:'new-password', 'aria-describedby':'settings-password-hint'}" required toggle-mask fluid />
+        <small id="settings-password-hint">{{ passwordRequirements }}</small>
         <label for="repeat-password">Nové heslo znovu</label>
         <PvPassword v-model="passwords.repeat" input-id="repeat-password" :input-props="{autocomplete:'new-password'}" required fluid />
         <PvButton type="submit" label="Změnit heslo" :loading="busy" />
