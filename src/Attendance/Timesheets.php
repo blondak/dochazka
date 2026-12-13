@@ -142,6 +142,7 @@ final class Timesheets
         $exceptions = $this->db->createQueryBuilder()->select('day', 'mode')->from('attendance_break_exception')
             ->where('employee = :employee', 'day >= :first', 'day < :end')->setParameters($scope)->fetchAllKeyValue();
         $policies = ['adjustments' => array_combine(array_map(DurationRules::rowKey(...), $recognized), $recognized),
+            'fixed_breaks' => $plan['fixedBreaks'],
             'break_rules' => $this->catalog->durationRules('break'), 'break_exceptions' => $exceptions];
         $sheet = Timesheet::build($month, $signals, $requests, $start, $end,
             $this->mergePolicy->limits($start, $end), $serviceRanges, $accounts, $schedule, $entries, $policies);
@@ -157,7 +158,7 @@ final class Timesheets
         $fingerprintSheet = $sheet;
         unset($fingerprintSheet['presence'], $fingerprintSheet['day_issues']);
         if (isset($fingerprintSheet['breaks'])) {
-            $proposals = array_values(array_filter($fingerprintSheet['breaks'], static fn(array $item): bool => $item['source'] === 'proposed'));
+            $proposals = array_values(array_filter($fingerprintSheet['breaks'], static fn(array $item): bool => $item['source'] !== 'recorded'));
             if ($proposals) $fingerprintSheet['breaks'] = $proposals;
             else unset($fingerprintSheet['breaks']);
         }
@@ -618,7 +619,8 @@ final class Timesheets
         if ($mode === 'record') {
             $from = self::correctionTime($input['from'] ?? '', $day, null);
             $to = self::correctionTime($input['to'] ?? '', $day, null);
-            $presence = $sheet['presence'] ?? $sheet['rows'];
+            $presence = array_filter($sheet['presence'] ?? [], static fn(array $row) => $row['day'] === $date);
+            if (!$presence) $presence = $sheet['rows'];
             $before = $after = false;
             foreach ($presence as $row) {
                 if ($row['day'] !== $date || !$row['from'] || !$row['to']

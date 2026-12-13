@@ -397,7 +397,7 @@
                             <dl class="weekly-model">
                                 <template v-for="(shift, index) in displayModelVersion(data).week" :key="index">
                                     <dt>{{ weekdays[index] }}</dt>
-                                    <dd v-if="shift">{{ shift.start }}–{{ shift.end }}<span v-if="shift.break_mode === 'account'"> · Podle pravidla konta</span><span v-else-if="shift.break_start"> · Přestávka {{ shift.break_start }}–{{ shift.break_end }}</span></dd>
+                                    <dd v-if="shift">{{ shift.start }}–{{ shift.end }}<span v-if="shift.break_mode === 'account'"> · Podle pravidla konta</span><span v-else-if="shift.break_start"> · Přestávka {{ shift.break_start }}–{{ shift.break_end }}</span><span v-else> · Bez přestávky</span></dd>
                                     <dd v-else>Volno</dd>
                                 </template>
                             </dl>
@@ -547,7 +547,7 @@
                                     <strong>Přítomnost</strong> {{ time(item.from) }}–{{ time(item.to) }}
                                 </p>
                                 <p v-for="item in (sheet.breaks || []).filter(item => item.day === selectedDay.key)" :key="item.from">
-                                    <strong>{{ item.source === 'proposed' ? 'Navržená přestávka' : 'Přestávka' }}</strong> {{ time(item.from) }}–{{ time(item.to) }}
+                                    <strong>{{ item.source === 'model' ? 'Přestávka dle modelu' : item.source === 'proposed' ? 'Navržená přestávka' : 'Přestávka' }}</strong> {{ time(item.from) }}–{{ time(item.to) }}
                                     <PvButton v-if="canReview" icon="pi pi-pencil" text size="small" :aria-label="'Upravit přestávku ' + time(item.from)"
                                         v-tooltip.top="'Upravit přestávku'" @click="openEditor({kind:'break',day:selectedDay.key,from:item.from})" />
                                 </p>
@@ -1143,13 +1143,13 @@
                 <template #body="{ data }">
                     <div v-if="data.shift" class="model-break">
                         <PvSelect :model-value="data.shift.break_mode" :aria-label="data.day + ' – režim přestávky'" size="small"
-                            :options="[{value:'account',label:'Podle pravidla konta'},{value:'fixed',label:'Pevná přestávka od–do'}]"
+                            :options="[{value:'account',label:'Podle pravidla konta'},{value:'fixed',label:'Pevná přestávka od–do'},{value:'none',label:'Bez přestávky'}]"
                             option-label="label" option-value="value"
                             @update:model-value="mode => Object.assign(data.shift, {break_mode:mode, break_start:null, break_end:null})" />
                         <template v-if="data.shift.break_mode === 'fixed'">
-                            <PvInputText v-model="data.shift.break_start" :aria-label="data.day + ' – přestávka od'" type="time" size="small" :required="!!data.shift.break_end" />
+                            <PvInputText v-model="data.shift.break_start" :aria-label="data.day + ' – přestávka od'" type="time" size="small" required />
                             <span>–</span>
-                            <PvInputText v-model="data.shift.break_end" :aria-label="data.day + ' – přestávka do'" type="time" size="small" :required="!!data.shift.break_start" />
+                            <PvInputText v-model="data.shift.break_end" :aria-label="data.day + ' – přestávka do'" type="time" size="small" required />
                         </template>
                     </div>
                 </template>
@@ -1273,7 +1273,7 @@
     <form class="stack" @submit.prevent="submitBreak">
         <label class="field">Způsob evidence
             <PvSelect v-model="breakEdit.mode" option-label="label" option-value="value"
-                :options="[{value:'record',label:'Zaznamenat skutečnou přestávku'},{value:'none',label:'Přestávka neproběhla'},...(breakEdit.id ? [{value:'ack',label:'Zachovat doloženou přestávku s nesrovnalostí'}] : []),{value:'auto',label:'Použít automatický návrh'}]" />
+                :options="[{value:'record',label:'Zaznamenat skutečnou přestávku'},{value:'none',label:'Přestávka neproběhla'},...(breakEdit.id ? [{value:'ack',label:'Zachovat doloženou přestávku s nesrovnalostí'}] : []),{value:'auto',label:'Obnovit automatické nastavení přestávky'}]" />
         </label>
         <template v-if="breakEdit.mode === 'record'">
             <label class="field">Od<PvInputText v-model="breakEdit.from" type="time" required /></label>

@@ -66,7 +66,7 @@ interface AttendanceAccount {
     active:boolean; system?:boolean; payroll_versions?:{effective_on:string;payroll_code:string}[]
 }
 interface AccountTotal {internal_seconds?:number;code:string;name:string;seconds:number;legacy_days:number}
-interface Shift {break_mode?:'account'|'fixed';start:string;end:string;break_start:string|null;break_end:string|null}
+interface Shift {break_mode?:'account'|'fixed'|'none';start:string;end:string;break_start:string|null;break_end:string|null}
 interface WorkModel {
     id:number;name:string;versions:{effective_on:string;weekly_seconds?:number;week:(Shift|null)[]}[];
 }
@@ -960,7 +960,9 @@ export function setupAttendance() {
             if ((next.id !== undefined && !existing) || (next.version && !version)) { editor.value = null; return }
             const week = (version ?? (existing && activeModelVersion(existing)))?.week ?? weekdays.map((_, index) => index < 5 ? defaultShift() : null)
             modelForm.value = {id:existing?.id,name:existing?.name ?? '',effective_on:version?.effective_on ?? today.value,
-                week:week.map(shift => shift ? {...shift,break_mode:shift.break_mode ?? 'fixed'} : null), reason:''}
+                week:week.map(shift => shift ? {
+                    ...shift, break_mode:shift.break_mode === 'account' ? 'account' : shift.break_start ? 'fixed' : 'none',
+                } : null), reason:''}
             pendingModelImpact.value = ''
         } else if (next?.kind === 'duration' && canReview.value) {
             const row = next.stale ? sheet.value?.unresolved_adjustments?.[next.row] : sheet.value?.rows[next.row]

@@ -98,7 +98,7 @@ final class WorkModels
                 throw new Problem('Přestávka musí celá ležet uvnitř směny a konec musí následovat po začátku.');
             }
             $mode = $shift['break_mode'] ?? 'fixed';
-            if (!in_array($mode, ['account', 'fixed'], true) || ($mode === 'account' && $breakStart !== null)) {
+            if (!in_array($mode, ['account', 'fixed', 'none'], true) || ($mode !== 'fixed' && $breakStart !== null)) {
                 throw new Problem('Zkontrolujte způsob určení přestávky.');
             }
             $shift = ['break_mode' => $mode, 'start' => $start, 'end' => $end, 'break_start' => $breakStart, 'break_end' => $breakEnd];
@@ -255,15 +255,14 @@ final class WorkModels
     }
 
     /** Daily team view already has the effective break rules for all accounts. */
-    public function dailySchedules(array $employees, Date $day, array $breakRules): array
+    public function dailyPlans(array $employees, Date $day, array $breakRules): array
     {
-        return array_map(static fn(array $plan): array => $plan['schedule'],
-            $this->plans($employees, $day, $day->modify('+1 day'), false, $breakRules));
+        return $this->plans($employees, $day, $day->modify('+1 day'), false, $breakRules);
     }
 
     private function plans(array $employees, Date $from, Date $until, bool $includeUnassignedDays, ?array $breakRules = null): array
     {
-        $plans = array_fill_keys($employees, ['schedule' => [], 'credits' => [], 'calendarDays' => []]);
+        $plans = array_fill_keys($employees, ['schedule' => [], 'credits' => [], 'fixedBreaks' => [], 'calendarDays' => []]);
         if (!$plans || $from >= $until) return $plans;
         $zone = new DateTimeZone('Europe/Prague');
         $from = $from->setTimezone($zone);
@@ -293,8 +292,8 @@ final class WorkModels
 
     private function employeePlan(array $revisions, Date $from, Date $until, array $calendarDays, array $rules): array
     {
-        $schedule = $credits = [];
-        if (!$revisions) return compact('schedule', 'credits', 'calendarDays');
+        $schedule = $credits = $fixedBreaks = [];
+        if (!$revisions) return compact('schedule', 'credits', 'calendarDays', 'fixedBreaks');
         for ($date = $from->setTime(0, 0); $date < $until; $date = $date->modify('+1 day')) {
             $key = $date->format('Y-m-d');
             foreach ($revisions as $revision) {
@@ -308,11 +307,15 @@ final class WorkModels
                     }
                 } else {
                     $schedule[$key] = $ranges;
+                    if ($shift && ($shift['break_mode'] ?? 'fixed') !== 'account') {
+                        // An empty window explicitly disables automatic breaks for this shift.
+                        $fixedBreaks[$key] = count($ranges) === 2 ? [$ranges[0][1], $ranges[1][0]] : [];
+                    }
                 }
                 break;
             }
         }
-        return compact('schedule', 'credits', 'calendarDays');
+        return compact('schedule', 'credits', 'calendarDays', 'fixedBreaks');
     }
 
     public function chargeableShifts(int $employee, Date $start, Date $end): array

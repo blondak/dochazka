@@ -805,6 +805,16 @@ test('a technical administrator opens employee records from the directory withou
     expect(calls).toEqual([employee.id, employee.id])
 })
 
+test('a fixed model break has a label and a manager action', async ({page}) => {
+    const lead = {...manager, attendance_enabled:false}
+    const day = '2026-11-17'
+    const pause = {day, from:day+'T11:30:00+01:00', to:day+'T11:50:00+01:00', source:'model'}
+    await openApp(page, lead, {people:() => [lead,employee], sheet:() => sheet({breaks:[pause]})})
+    await expect(page.getByText('Přestávka dle modelu')).toBeVisible()
+    await page.getByRole('button', {name:'Upravit přestávku 11:30'}).click()
+    await expect(page.getByRole('dialog', {name:'Upravit přestávku'}).getByLabel('Od', {exact:true})).toHaveValue('11:30')
+})
+
 test('the selected day and break action advance together after Prague midnight', async ({page}) => {
     const lead = {...manager, attendance_enabled:false}
     await openApp(page, lead, {people:() => [lead,employee], sheet:() => sheet()})

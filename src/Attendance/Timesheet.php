@@ -210,7 +210,8 @@ final class Timesheet
         }
         $presence = $breakRows = [];
         $unresolvedBreaks = 0;
-        if (!empty($policies['break_rules']) || $breaks || !empty($policies['break_exceptions'])) {
+        $fixedBreaks = $policies['fixed_breaks'] ?? [];
+        if ($fixedBreaks || !empty($policies['break_rules']) || $breaks || !empty($policies['break_exceptions'])) {
             $available = [];
             $rulesByDay = [];
             foreach (['PRACE' => $work] + $customWork as $kind => $ranges) {
@@ -218,6 +219,7 @@ final class Timesheet
                     foreach (self::days($range, $first, $start, $limit) as [$date, $part]) {
                         $day = $date->format('Y-m-d');
                         $available[$day][] = $part;
+                        if (isset($fixedBreaks[$day])) continue;
                         $rule = DurationRules::forDay($policies['break_rules'][$kind] ?? [], $day);
                         if (($rule['enabled'] ?? false) && (!isset($rulesByDay[$day])
                             || $rule['deadline'] < $rulesByDay[$day]['deadline']
@@ -231,9 +233,12 @@ final class Timesheet
                 'day' => $day, 'from' => $first->setTimestamp($a)->format(DATE_ATOM),
                 'to' => $first->setTimestamp($b)->format(DATE_ATOM), 'source' => $source,
             ];
+            $recordedDays = [];
             foreach (self::union($breaks) as $range) {
                 foreach (self::days($range, $first, $start, $limit) as [$date, [$a, $b]]) {
-                    $breakRows[] = $breakMeta($date->format('Y-m-d'), $a, $b, 'recorded');
+                    $day = $date->format('Y-m-d');
+                    $recordedDays[$day] = true;
+                    $breakRows[] = $breakMeta($day, $a, $b, 'recorded');
                 }
             }
             ksort($available);
@@ -241,15 +246,27 @@ final class Timesheet
             foreach ($available as $day => $ranges) {
                 $rule = $rulesByDay[$day] ?? null;
                 $ranges = self::union($ranges);
-                if (!$rule && !$breaks) continue;
+                $fixed = $fixedBreaks[$day] ?? null;
+                if (!$rule && !$fixed && !$breaks && !isset($policies['break_exceptions'][$day])) continue;
                 foreach ($ranges as [$a, $b]) $presence[] = $breakMeta($day, $a, $b, 'presence');
-                if (!$rule) continue;
                 $exception = $policies['break_exceptions'][$day] ?? null;
                 if ($exception !== null) {
                     $flag($ranges[0][0], $exception === 'ack' ? 'Přestávka je doložená s nesrovnalostí.'
                         : 'Přestávka se nečerpala. Skutečná práce zůstala započtená.', forReview: false);
                     continue;
                 }
+                if ($fixed && !isset($recordedDays[$day])) {
+                    [$from, $to] = $fixed;
+                    $net = self::subtract($ranges, array_merge($timedCuts, $shiftCuts, $serviceRanges));
+                    foreach ($net as [$a, $b]) {
+                        $begin = max($a, $from);
+                        $end = min($b, $to);
+                        if ($begin >= $end) continue;
+                        $timedCuts[] = [$begin, $end];
+                        $breakRows[] = $breakMeta($day, $begin, $end, 'model');
+                    }
+                }
+                if (!$rule) continue;
                 $last = array_key_last($groups);
                 if ($last !== null && $groups[$last]['rule'] === $rule
                     && $groups[$last]['ranges'][array_key_last($groups[$last]['ranges'])][1] === $ranges[0][0]) {

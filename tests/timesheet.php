@@ -91,6 +91,31 @@ $r = Timesheet::build('2026-11', [
 check($r['seconds'] === 600, 'restart at midnight is not merged across days');
 $rule = ['enabled' => true, 'minutes' => 30, 'preferred' => 240, 'deadline' => 360, 'effective_on' => '2026-01-01'];
 $policies = ['break_rules' => ['PRACE' => [$rule]]];
+$day = '2026-11-02';
+$fixed = ['fixed_breaks' => [$day => [strtotime("$day 11:30"), strtotime("$day 11:50")]]];
+foreach ([
+    ['05:53:35', '13:24:59', 25884, 1200],
+    ['06:00', '11:40', 19800, 600],
+    ['11:40', '13:30', 6000, 600],
+    ['11:50', '13:30', 6000, 0],
+    ['06:00', '11:30', 19800, 0],
+] as [$from, $to, $expected, $deducted]) {
+    $events = [signal('login', "$day $from"), signal('logout', "$day $to")];
+    $sheet = Timesheet::build('2026-11', $events, [], policies: $fixed);
+    check($sheet['seconds'] === $expected, "fixed break overlap $from to $to");
+    $pause = $sheet['breaks'][0] ?? null;
+    check($deducted ? $pause['source'] === 'model' && strtotime($pause['to']) - strtotime($pause['from']) === $deducted
+        : !$pause, 'show only the deducted interval');
+}
+$events = [signal('login', "$day 06:00"), signal('logout', "$day 13:30")];
+$sheet = Timesheet::build('2026-11', $events, [], policies: $fixed + $policies);
+check($sheet['seconds'] === 25800 && count($sheet['breaks']) === 1, 'fixed break replaces account proposal');
+$sheet = Timesheet::build('2026-11', $events, [absence('PRESTAVKA', "$day 10:00", "$day 10:30")], policies: $fixed + $policies);
+check($sheet['seconds'] === 25200 && array_column($sheet['breaks'], 'source') === ['recorded'], 'recorded break overrides model');
+$sheet = Timesheet::build('2026-11', $events, [], policies: $fixed + ['break_exceptions' => [$day => 'none']]);
+check($sheet['seconds'] === 27000 && empty($sheet['breaks']), 'manager can cancel fixed break');
+$sheet = Timesheet::build('2026-11', $events, [], policies: $policies + ['fixed_breaks' => [$day => []]]);
+check($sheet['seconds'] === 27000 && empty($sheet['breaks']), 'explicitly disabled shift break');
 $signals = [signal('login', '2026-11-02 09:10'), signal('logout', '2026-11-02 17:40')];
 $r = Timesheet::build('2026-11', $signals, [], policies: $policies);
 check($r['seconds'] === 28800 && str_contains($r['breaks'][0]['from'], 'T13:10:'), 'break follows actual arrival');

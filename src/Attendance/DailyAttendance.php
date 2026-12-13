@@ -95,17 +95,18 @@ final class DailyAttendance
                 ->setParameters($scope, ['ids' => ArrayParameterType::INTEGER])->fetchAllKeyValue();
         }
         $tracked = array_filter($roster, static fn(array $person): bool => $person['sid'] !== null);
-        $schedules = $this->models->dailySchedules(array_column($tracked, 'id'), $start, $breakRules['PRACE'] ?? []);
+        $plans = $this->models->dailyPlans(array_column($tracked, 'id'), $start, $breakRules['PRACE'] ?? []);
         foreach ($roster as $person) {
             $exception = $exceptions[$person['id']] ?? null;
-            $policy = ['break_rules' => $breakRules, 'adjustments' => $corrections[$person['id']] ?? [],
+            $policy = ['break_rules' => $breakRules, 'fixed_breaks' => $plans[$person['id']]['fixedBreaks'] ?? [],
+                'adjustments' => $corrections[$person['id']] ?? [],
                 'break_exceptions' => $exception ? [$day => $exception] : []];
             $personInfo = ['id' => (int) $person['id'], 'name' => $person['name']];
             if (isset($absences[$person['id']])) $personInfo['approved_absences'] = array_values($absences[$person['id']]);
             $people[] = $personInfo + (
                 $person['sid'] === null
                     ? ['status' => 'untracked', 'worked_seconds' => null, 'from' => null, 'to' => null]
-                    : self::summarize($bySid[$person['sid']] ?? [], $requests[$person['id']] ?? [], $start, $end, $limits, $accounts, $schedules[$person['id']], $policy)
+                    : self::summarize($bySid[$person['sid']] ?? [], $requests[$person['id']] ?? [], $start, $end, $limits, $accounts, $plans[$person['id']]['schedule'], $policy)
             );
         }
         return ['day' => $day, 'updated' => $now->format(DATE_ATOM), 'people' => $people];

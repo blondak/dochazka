@@ -13,8 +13,8 @@ Rozbalte archiv **central-deploy.tar.gz** z vydání centrály a ve stejném adr
 ~~~dotenv
 TRAEFIK_NETWORK=traefik
 DB_PASSWORD=sem-vlozte-vygenerovane-heslo
-APP_IMAGE=ghcr.io/blondak/dochazka:php-0.0.9
-WEB_IMAGE=ghcr.io/blondak/dochazka:web-0.0.9
+APP_IMAGE=ghcr.io/blondak/dochazka:php-0.0.10
+WEB_IMAGE=ghcr.io/blondak/dochazka:web-0.0.10
 SETUP_TOKEN=sem-vlozte-vygenerovany-kod
 PASSKEY_ORIGIN=https://dochazka.example.cz
 PASSWORD_MIN_LENGTH=12
@@ -103,7 +103,13 @@ V **Uzávěrce** tlačítko **Změny od posledního exportu** porovná vydané C
 
 **Výkaz** zobrazuje pracovní dny v době evidence zaměstnance a víkendy s evidovanými záznamy. Podrobnosti dne obsahují plán směny, pracovní úseky, žádosti se stavem a dostupné relace počítače. Ikony v měsíčním přehledu označují čekající a zamítnuté žádosti. Vedoucí žádost vyřídí v dialogu přímo z detailu dne.
 
-V **Nastavení → Pracovní modely** správce vytvoří týdenní rozvrh a přiřadí ho zaměstnanci od zvoleného dne. U nové směny je předvolená přestávka **Podle pravidla konta**. Pro plán se použije pravidlo konta Práce účinné v daný den a doba se počítá od začátku plánované směny. Při vypnutém pravidle se do fondu započítá celá směna. Volba **Pevná přestávka od–do** umožňuje zadat vlastní časy. Dosavadní modely si ponechají původní nastavení. Novou verzi společného modelu založte s datem, od kterého se má používat.
+V **Nastavení → Pracovní modely** správce vytvoří týdenní rozvrh a přiřadí ho zaměstnanci od zvoleného dne. Novou verzi společného modelu založte s datem, od kterého se má používat. Pro každou směnu zvolte režim přestávky.
+
+- **Podle pravidla konta** je výchozí volba. Plán používá účinné pravidlo konta Práce od začátku směny. Výkaz navrhuje přestávku podle skutečné práce a pravidel pracovních kont.
+- **Pevná přestávka od–do** snižuje plánovaný fond. Výkaz automaticky odečte překryv se skutečnou prací i při vypnutých návrzích na kontě. Například při odchodu v 11:40 se z přestávky 11:30–11:50 odečte 10 minut.
+- **Bez přestávky** započítá do fondu celou směnu a vypne automatické návrhy pro danou směnu. Stejně se zpracují starší pevné směny bez vyplněných časů přestávky.
+
+Schválená skutečná přestávka má v daném dni přednost před pevnou přestávkou. Vedoucí může v detailu dne přes **Upravit přestávku** zadat skutečné časy, označit přestávku jako nečerpanou nebo obnovit automatické nastavení. Výpočet používá i dříve uložené verze rozvrhu podle jejich účinnosti. Pokud se schválený výkaz změní, vyžaduje nové schválení. Dříve vydané exporty zůstávají dostupné.
 
 Svátek doplněný podle kalendáře i celodenní dovolená se ve výkazu a mzdovém exportu vykážou za každý den jednou, s čistou délkou směny a prázdnými časy od–do. Například za směnu 08:00–16:30 s půlhodinovou přestávkou se započte 8 hodin. Dříve uložená dovolená za dobu před přiřazením modelu se dál vykazuje v kalendářních dnech. Před novou žádostí o dovolenou musí mít zaměstnanec přiřazený model.
 
@@ -181,7 +187,7 @@ Pokud proxy podporuje integrované ověření Windows, přidejte `-ProxyUseDefau
 | Tag v repozitáři | Výstup |
 | --- | --- |
 | [agent-v0.0.7](https://github.com/blondak/dochazka/releases/tag/agent-v0.0.7) | Dva balíčky Windows x64 a kontrolní součty SHA256. CI ověřuje self-test i skutečné spuštění služby pro oba balíčky. |
-| [docker-v0.0.9](https://github.com/blondak/dochazka/releases/tag/docker-v0.0.9) | Nasazovací archiv `central-deploy.tar.gz` a obrazy `php-0.0.9`, `web-0.0.9` a `enroll-0.0.9` v GitHub Container Registry. Archiv obsahuje i instalátor brány na Debianu. |
+| [docker-v0.0.10](https://github.com/blondak/dochazka/releases/tag/docker-v0.0.10) | Nasazovací archiv `central-deploy.tar.gz` a obrazy `php-0.0.10`, `web-0.0.10` a `enroll-0.0.10` v GitHub Container Registry. Archiv obsahuje i instalátor brány na Debianu. |
 
 Integrační test **tests/workflow.py** potřebuje PHP 8.4 a přístup k testovací PostgreSQL přes proměnné **PGHOST**, **PGPORT**, **PGDATABASE**, **PGUSER** a **PGPASSWORD**. Vytvoří vlastní dočasné schéma. Samostatný test výpočtu výkazu spustíte jako **php tests/timesheet.php**.
 

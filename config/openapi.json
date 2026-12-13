@@ -149,8 +149,8 @@
           },
           "break_mode": {
             "type": "string",
-            "enum": ["account", "fixed"],
-            "description": "Podle účinného pravidla konta PRACE, nebo pevná přestávka. Při vynechání se zachová pevné nastavení."
+            "enum": ["account", "fixed", "none"],
+            "description": "Podle pravidla konta, pevná přestávka nebo bez přestávky. Při vynechání platí pevné nastavení. Pevná přestávka bez časů znamená směnu bez automatické přestávky."
           },
           "break_start": {
             "type": [
@@ -862,7 +862,8 @@
                   "enum": [
                     "presence",
                     "recorded",
-                    "proposed"
+                    "proposed",
+                    "model"
                   ]
                 }
               }

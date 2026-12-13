@@ -558,7 +558,9 @@ def exercise(connect, php_command, check_locks=False):
     assert any("Přidáno 1" in result for result in results) and any("Přidáno 0" in result for result in results)
     catalog_sheet = manager.call("sheet", catalog_scope)
     totals = {t["code"]: t["seconds"] for t in catalog_sheet["account_totals"]}
-    assert totals["PRACE"] == 14400 and totals["SKOLENI"] == 3600 and totals["DOVOLENA"] == 32400
+    assert totals["PRACE"] == 12600 and totals["SKOLENI"] == 3600 and totals["DOVOLENA"] == 32400
+    assert catalog_sheet["breaks"] == [{"day":"2024-04-04", "source":"model",
+        "from":"2024-04-04T11:30:00+02:00", "to":"2024-04-04T12:00:00+02:00"}]
     assert catalog_sheet["missing_proofs"] == 1
     manager.call("approve", dict(catalog_scope, fingerprint=catalog_sheet["fingerprint"]), 409)
     subject_login.call("request-proof-upload", dict(claim, photo=photo))
@@ -743,7 +745,7 @@ def exercise(connect, php_command, check_locks=False):
         break_rule=dict(break_rule, effective_on="2024-05-01", enabled=False)))
     selected_rule = next(a for a in admin.call("attendance-accounts") if a["code"] == "PRACE")
     assert selected_rule["rounding_rules"][-1]["mode"] == "down" and selected_rule["break_rules"][-1]["enabled"]
-    test_day = "2024-04-15"
+    test_day = "2024-04-14"  # No scheduled shift, use the account rule.
     current = manager.call("sheet", catalog_scope)
     manager.call("save-work-row", dict(catalog_scope, day=test_day, kind="PRACE", fingerprint=current["fingerprint"],
         **{"from":"06:00","to":"14:30","reason":"Celá směna"}))
@@ -1175,9 +1177,9 @@ def exercise_development():
                     foreach ($ids as $id) $monthly[$id] = $models->schedule($id, $first, $first->modify('+1 month'));
                     foreach (['14', '17', '18'] as $day) {
                         $date = $models::day('2025-11-'.$day);
-                        $daily = $models->dailySchedules($ids, $date, $rules);
+                        $daily = $models->dailyPlans($ids, $date, $rules);
                         foreach ($ids as $id) {
-                            if ($daily[$id] !== array_intersect_key($monthly[$id], [$date->format('Y-m-d') => true])) {
+                            if ($daily[$id]['schedule'] !== array_intersect_key($monthly[$id], [$date->format('Y-m-d') => true])) {
                                 throw new RuntimeException("Odlišný rozvrh osoby $id pro den $day.");
                             }
                         }
